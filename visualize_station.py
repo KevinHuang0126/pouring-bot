@@ -858,7 +858,18 @@ def localize_source_vessel(
 # MAIN SIMULATION
 # ==================================================
 
-def main(argv=None, *, capture=None, source_xy=None):
+class HeadlessMeshcat:
+    def Delete(self, path):
+        pass
+
+    def SetLine(self, *args, **kwargs):
+        pass
+
+    def web_url(self):
+        return "disabled"
+
+
+def main(argv=None, *, capture=None, source_xy=None, headless=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--export-dir", type=Path, help="Export measured poses and matched SPH config")
     parser.add_argument("--export-partial", action="store_true",
@@ -1009,7 +1020,7 @@ def main(argv=None, *, capture=None, source_xy=None):
     # BUILD WORKSTATION AND CAMERA
     # ----------------------------------------------
 
-    meshcat = Meshcat()
+    meshcat = HeadlessMeshcat() if headless else Meshcat()
 
     builder = DiagramBuilder()
 
@@ -1036,7 +1047,7 @@ def main(argv=None, *, capture=None, source_xy=None):
     station = builder.AddSystem(
         MakeHardwareStation(
             scenario,
-            meshcat=meshcat,
+            meshcat=None if headless else meshcat,
             package_xmls=[
                 str(PACKAGE_XML)
             ],
@@ -1326,6 +1337,9 @@ def main(argv=None, *, capture=None, source_xy=None):
         grasp_target,
     )
 
+    if capture:
+        capture.observe_grasp("ik", feasible=q_grasp is not None)
+
     pickup_success = False
 
     pour_success = False
@@ -1516,6 +1530,9 @@ def main(argv=None, *, capture=None, source_xy=None):
         # Record the actual vessel position
         # before lift for pickup evaluation.
 
+        if capture:
+            capture.observe_grasp("closure")
+
         vessel_xyz_before = (
             plant.EvalBodyPoseInWorld(
                 plant_context,
@@ -1621,6 +1638,9 @@ def main(argv=None, *, capture=None, source_xy=None):
         # PHASE 5: START INTEGRATED POUR
         # ==========================================
 
+        if capture:
+            capture.observe_grasp("lift")
+
         if height_change > 0.06:
 
             pickup_success = True
@@ -1650,6 +1670,9 @@ def main(argv=None, *, capture=None, source_xy=None):
                 vessel_name=vessel_name,
                 record_pose=record_pose,
                 record_pour_end=capture.record_pour_end if capture else None,
+                record_pour_pose=capture.record_pour_pose if capture else None,
+                observe_grasp=capture.observe_grasp if capture else None,
+                record_motion_failure=capture.record_motion_failure if capture else None,
                 complete_tilt=exporting,
                 fill_fraction=(capture.config.fill_fraction if capture and capture.initial_fill
                                else args.fill_fraction or DEFAULT_FILL_FRACTION),

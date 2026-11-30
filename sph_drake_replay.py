@@ -27,6 +27,9 @@ from drake_trajectory_export import PoseInterpolation, load_trajectory as load_r
 import pysplishsplash as sph
 
 
+from prepare_sph_pouring import SphNumericalError
+
+
 def load_trajectory(path):
     samples = load_recorded_poses(path).get("source", [])
     if len(samples) < 2:
@@ -400,13 +403,13 @@ def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, o
                 step_size = tm.getTimeStepSize()
             if not headless and retirement is None:
                 if not simulator.timeStepNoGUI():
-                    raise RuntimeError("SPH stopped before the requested duration")
+                    raise SphNumericalError("SPH stopped before the requested duration")
             else:
                 solver.step()
             solver_seconds += perf_counter() - started
             current_time = tm.getTime()
             if not np.isfinite(current_time) or current_time <= step_start:
-                raise RuntimeError("SPH simulation time stopped advancing")
+                raise SphNumericalError("SPH simulation time stopped advancing")
             step_count += 1
             # VTK has no timestamp. Record the step that produced each frame
             # and the vessel pose sampled by that step.

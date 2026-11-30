@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from tempfile import mkdtemp
 from threading import Lock
+from time import perf_counter
 
 import numpy as np
 
@@ -14,6 +15,7 @@ from prepare_sph_pouring import (
     CUP_BOTTOM,
     DEFAULT_CONFIG,
     PouringConfig,
+    SphNumericalError,
     cylindrical_profile,
     prepare_scene,
 )
@@ -34,7 +36,7 @@ def classify(positions, source_origin, source_rotation, *, config=DEFAULT_CONFIG
     active = len(positions)
     total = active + retired_particles
     if total <= 0 or not np.isfinite(positions).all():
-        raise RuntimeError("SPH returned no initial particles or non-finite active positions")
+        raise SphNumericalError("SPH returned no initial particles or non-finite active positions")
     source_local = (positions - source_origin) @ source_rotation
     receiver_local = (positions - config.receiver_origin) @ config.receiver_rotation().as_matrix()
     in_source = (config.source_profile.contains(source_local) if config.source_profile
@@ -206,9 +208,11 @@ def evaluate(
             config.receiver_origin, lambda local: receiver.contains(local @ receiver_rotation),
         ))
     with _REPLAY_LOCK:
+        started = perf_counter()
         time, pose_time, positions = replay_scene(
             animated_scene, replay, duration, output, settle_duration=settle_duration, **options,
         )
+        runtime = perf_counter() - started
 
     origin, rotation = replay.pose(pose_time)
     report = {
@@ -221,6 +225,7 @@ def evaluate(
         "requested_final_hold_duration_s": final_hold_duration,
         "requested_end_drake_time_s": time_origin + start + duration,
         "simulation_time_s": time,
+        "sph_runtime_s": runtime,
         "input_time_origin_s": replay.input_time_origin_s,
         "sph_start": start_info,
         "particle_spacing_m": 2 * config.particle_radius,
@@ -321,6 +326,8 @@ def main():
             end_drake_time=args.end_drake_time, final_hold_duration=args.final_hold_duration,
             retire_escaped=args.retire_escaped, escape_plane_z=args.escape_plane_z,
         )
+    except SphNumericalError as exc:
+        parser.exit(3, f"SPH numerical failure: {exc}\n")
     except (ValueError, TypeError, OSError, RuntimeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2))

@@ -100,6 +100,9 @@ class StationSphExport:
         )
         self.recorder = TrajectoryRecorder()
         self.pour_end = None
+        self.motion_failure = None
+        self.grasp_observations = {}
+        self.pour_pose = None
 
     def start(self, simulator, plant, plant_context, source_body, receiver_body):
         self.simulator = simulator
@@ -145,12 +148,64 @@ class StationSphExport:
         pose = self.plant.EvalBodyPoseInWorld(self.plant_context, self.source_body)
         self.recorder.record(time, "source", pose)
 
-    def record_pour_end(self, target_mouth, target_axis):
-        """Mark the final active-pour sample before recovery begins."""
-        self.pour_end = {
+    def observe_grasp(self, phase, feasible=None):
+        from pour_planner import get_gripper_pose
+
+        observations = self.grasp_observations
+        if feasible is not None:
+            observations["grasp_ik_feasible"] = feasible
+            return
+        source = self.plant.EvalBodyPoseInWorld(self.plant_context, self.source_body)
+        relative = get_gripper_pose(self.plant, self.plant_context).inverse() @ source
+        observations[phase] = {
+            "source_z_m": float(source.translation()[2]),
+            "relative_xyz_m": relative.translation().tolist(),
+            "relative_rotation": relative.rotation().matrix().tolist(),
+        }
+        if phase != "closure":
+            return
+        plant, context = self.plant, self.plant_context
+        contacts = plant.get_contact_results_output_port().Eval(context)
+        wsg = plant.GetModelInstanceByName("wsg")
+        fingers = {index: plant.get_body(index) for index in plant.GetBodyIndices(wsg)
+                   if "finger" in plant.get_body(index).name()}
+        source_index = self.source_body.index()
+        touching = set()
+        for i in range(contacts.num_point_pair_contacts()):
+            contact = contacts.point_pair_contact_info(i)
+            pair = {contact.bodyA_index(), contact.bodyB_index()}
+            if source_index in pair:
+                touching.update(pair & fingers.keys())
+        source_geometries = set(plant.GetCollisionGeometriesForBody(self.source_body))
+        for i in range(contacts.num_hydroelastic_contacts()):
+            surface = contacts.hydroelastic_contact_info(i).contact_surface()
+            pair = {surface.id_M(), surface.id_N()}
+            if pair & source_geometries:
+                touching.update(index for index, body in fingers.items()
+                                if pair.intersection(plant.GetCollisionGeometriesForBody(body)))
+        observations[phase]["contacting_fingers"] = sorted(fingers[index].name() for index in touching)
+
+    def record_pour_pose(self, target_mouth, target_axis):
+        self.pour_pose = self.pour_marker(target_mouth, target_axis)
+
+    def pour_marker(self, target_mouth, target_axis):
+        return {
             "drake_time_s": self.recorder.rows[-1][0],
             "target_mouth_xyz_m": target_mouth.tolist(),
             "target_axis_world": target_axis.tolist(),
+        }
+
+    def record_pour_end(self, target_mouth, target_axis):
+        """Mark the final active-pour sample before recovery begins."""
+        self.pour_end = self.pour_marker(target_mouth, target_axis)
+
+    def record_motion_failure(self, reason, phase, position_error, orientation_error):
+        self.motion_failure = {
+            "reason": reason,
+            "phase": phase,
+            "drake_time_s": self.recorder.rows[-1][0],
+            "position_error_m": float(position_error) if np.isfinite(position_error) else None,
+            "orientation_error_deg": float(orientation_error) if np.isfinite(orientation_error) else None,
         }
 
     def save(self, *, motion_completed=None, pickup_success=None):
@@ -161,6 +216,9 @@ class StationSphExport:
                 "motion_completed": motion_completed,
                 "pickup_success": pickup_success,
                 "pour_end": self.pour_end,
+                "pour_pose": self.pour_pose,
+                "grasp_observations": self.grasp_observations,
+                "motion_failure": self.motion_failure,
                 "trajectory_replayable": len(self.recorder.rows) >= 2,
             }
             if self.initial_fill is not None:

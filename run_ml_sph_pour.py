@@ -17,6 +17,7 @@ from prepare_sph_pouring import VesselProfile, initial_profile_fill
 
 ROOT = Path(__file__).resolve().parent
 SHASHA_COMMIT = "2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3"
+MODEL_SEED = 93717
 TRAINING_DIR = "grasp_dataset/shape_families/diverse_n10_p1_20261122_103654_seed84210"
 
 
@@ -42,22 +43,15 @@ def hollow_profile(profile, height, wall, floor):
     return VesselProfile(outer, inner, segments=48)
 
 
-def select_grasp(training, trainer, collector, transfer, geometry, profile, com):
-    import pandas as pd
-
+def fit_grasp_model(training, transfer):
     for filename in ("trials.csv", "settings.json"):
         (training / filename).write_bytes(upstream_file(f"{TRAINING_DIR}/{filename}"))
-    # A supplied snapshot may come from the training set. Leave out those
-    # geometry groups when predicting for the same numerical silhouette.
-    settings = json.loads((training / "settings.json").read_text())
-    duplicate_ids = [
-        key for key, candidate in settings["geometry_profiles"].items()
-        if len(candidate) == len(profile) and np.allclose(candidate, profile, atol=1e-8, rtol=0)
-    ]
-    if duplicate_ids:
-        trials = pd.read_csv(training / "trials.csv")
-        trials.loc[~trials.geometry_id.isin(duplicate_ids)].to_csv(training / "trials.csv", index=False)
-    model, _, usable = transfer.load_train(training / "trials.csv", 84210)
+    return transfer.load_train(training / "trials.csv", MODEL_SEED)
+
+
+def select_grasp(model, trainer, collector, transfer, geometry, profile, com):
+    import pandas as pd
+
     geometry_id = geometry["geometry_id"]
     height = geometry["height_m"]
     rows = []
@@ -65,26 +59,28 @@ def select_grasp(training, trainer, collector, transfer, geometry, profile, com)
         radius, slope = collector.local_geometry(profile, height, fraction)
         if 2 * radius > collector.MAX_LOCAL_DIAMETER_M:
             continue
-        rows.append(dict(geometry_id=geometry_id, shape_family=geometry["family"], radius_scale=1.,
+        rows.append(dict(geometry_id=geometry_id, shape_family=geometry["family"], radius_scale=geometry["radius_scale"],
                          height_m=height, mass_kg=geometry["mass_kg"], com_height_m=com,
-                         max_diameter_m=2 * max(r for _, r in profile), position_index=0,
+                         max_diameter_m=2 * max(r for _, r in profile), position_index=geometry["position_index"],
                          grasp_fraction=fraction, grasp_height_m=height * fraction,
                          local_radius_m=radius, local_slope_dr_dz=slope))
     if not rows:
-        raise ValueError("No width-feasible grasp candidates")
+        return None
     features = trainer.add_features(pd.DataFrame(rows), {"profiles": {}, "geometry_profiles": {
         geometry_id: profile,
     }})
     features["score"] = model.predict_proba(features[trainer.CANDIDATE_FEATURES])[:, 1]
     chosen = trainer.choose_one_per_scenario(features, "score").iloc[0]
-    geometry.update(training_dataset=TRAINING_DIR, training_rows_used=usable,
-                    model_score=float(chosen["score"]))
+    geometry.update(model_score=float(chosen["score"]), candidate_scores=[
+        {"features": {name: float(row[name]) for name in trainer.CANDIDATE_FEATURES},
+         "score": float(row["score"])} for _, row in features.iterrows()
+    ])
     return float(chosen["grasp_height_m"])
 
 
 def load_shape_modules(upstream):
     modules = ("generate_shape_families", "collect_shape_grasp_dataset", "train_shape_grasp_model",
-               "test_novel_shape_transfer")
+               "test_novel_shape_transfer", "collect_diverse_shape_dataset")
     for module in modules:
         (upstream / f"{module}.py").write_bytes(upstream_file(f"{module}.py"))
     sys.path.insert(0, str(upstream))
@@ -95,8 +91,9 @@ def load_shape_modules(upstream):
 
 
 def generate(args, output, upstream):
-    generator, collector, trainer, transfer = load_shape_modules(upstream)
+    generator, collector, trainer, transfer, _ = load_shape_modules(upstream)
     profiles = {**generator.PROFILES, **transfer.NOVEL_PROFILES}
+    snapshot = {}
     if args.profile_json:
         snapshot = json.loads(args.profile_json.read_text())
         profile = snapshot["normalized_height_radius_m"]
@@ -117,10 +114,20 @@ def generate(args, output, upstream):
                     mass_kg=mass, com_height_m=com, normalized_height_radius_m=profile,
                     outer_height_radius_m=hollow.outer, inner_height_radius_m=hollow.inner,
                     radial_wall_thickness_m=args.wall, floor_thickness_m=args.floor,
-                    shasha_commit=SHASHA_COMMIT, grasp_mode=args.grasp_mode)
+                    shasha_commit=SHASHA_COMMIT, grasp_mode=args.grasp_mode,
+                    radius_scale=snapshot.get("radius_scale", args.radius_scale),
+                    position_index=snapshot.get("position_index", 0))
     grasp = args.grasp_height
     if args.grasp_mode == "ml":
-        grasp = select_grasp(upstream, trainer, collector, transfer, geometry, profile, com)
+        if "frozen_ml" in snapshot:
+            geometry.update(snapshot["frozen_ml"])
+            grasp = geometry["grasp_height_m"]
+        else:
+            model, _, usable = fit_grasp_model(upstream, transfer)
+            grasp = select_grasp(model, trainer, collector, transfer, geometry, profile, com)
+            geometry.update(training_dataset=TRAINING_DIR, training_rows_used=usable)
+        if grasp is None:
+            raise ValueError("No width-feasible grasp candidates")
     if grasp is None or not 0 < grasp < height:
         raise ValueError("Specify a grasp height strictly within the vessel height")
     geometry["grasp_height_m"] = grasp
@@ -176,7 +183,7 @@ def run_drake(args, output, hollow, geometry, models_dir):
                                source_models_dir=models_dir, metadata=geometry, fill_fraction=args.fill_fraction,
                                particle_spacing=geometry["particle_spacing_m"])
     station.main(["--vessel", name, "--export-dir", str(drake_output), "--export-partial"],
-                 capture=capture, source_xy=(args.source_x, args.source_y))
+                 capture=capture, source_xy=(args.source_x, args.source_y), headless=args.headless)
     return capture
 
 

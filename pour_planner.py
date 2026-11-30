@@ -134,7 +134,8 @@ def check_grasp(plant, plant_context, vessel_body, X_GV_reference):
 
 def command_cartesian_motion(simulator, station, station_context, plant, plant_context,
         meshcat, vessel_body, vessel_name, X_GV, pose_function, duration, phase_name,
-        fluid, settle_duration=SETTLE_DURATION, stop_when_empty=False, record_pose=None):
+        fluid, settle_duration=SETTLE_DURATION, stop_when_empty=False, record_pose=None,
+        record_motion_failure=None):
     """Track a desired vessel pose with the existing damped differential IK."""
     iiwa = plant.GetModelInstanceByName('iiwa')
     wsg = plant.GetModelInstanceByName('wsg')
@@ -186,6 +187,8 @@ def command_cartesian_motion(simulator, station, station_context, plant, plant_c
         result = advance_fluid(meshcat, plant, plant_context, vessel_body, vessel_name, fluid, dt)
         grasp_ok, slip_position, slip_orientation = check_grasp(plant, plant_context, vessel_body, X_GV)
         if not grasp_ok:
+            if record_motion_failure is not None:
+                record_motion_failure("slip_or_drop", phase_name, slip_position, np.rad2deg(slip_orientation))
             print('\nWARNING: Vessel slipped relative to gripper.')
             print('Vessel:', vessel_name)
             print('Grasp position error:', round(slip_position, 4), 'm')
@@ -216,6 +219,9 @@ def command_cartesian_motion(simulator, station, station_context, plant, plant_c
     print('Final position error:', round(final_position_error, 4), 'm')
     print('Final orientation error:', round(np.rad2deg(final_orientation_error), 2), 'deg')
     if not (final_position_error < POSITION_TOLERANCE and final_orientation_error < ORIENTATION_TOLERANCE):
+        if record_motion_failure is not None:
+            record_motion_failure("incomplete_motion", phase_name,
+                                  final_position_error, np.rad2deg(final_orientation_error))
         print('WARNING: Desired Cartesian pose was not reached.')
         q_actual = plant.GetPositions(plant_context, iiwa).copy()
         print('Current arm configuration:', np.round(q_actual, 3))
@@ -230,7 +236,8 @@ def command_cartesian_motion(simulator, station, station_context, plant, plant_c
 
 def execute_pour(simulator, station, station_context, plant, plant_context, meshcat, vessel_body, vessel_name,
                  *, record_pose=None, complete_tilt=False, fill_fraction=DEFAULT_FILL_FRACTION,
-                 usable_capacity_ml=None, record_pour_end=None):
+                 usable_capacity_ml=None, record_pour_end=None, record_motion_failure=None,
+                 record_pour_pose=None, observe_grasp=None):
     """Run all pouring phases; return motion success as before, not transfer success."""
     vessel_spec = VESSELS[vessel_name]
     fluid = create_fluid_state(vessel_name, fill_fraction, capacity_ml=usable_capacity_ml)
@@ -261,7 +268,7 @@ def execute_pour(simulator, station, station_context, plant, plant_context, mesh
         ok = command_cartesian_motion(simulator, station, station_context, plant, plant_context,
             meshcat, vessel_body, vessel_name, X_GV, pose_function, duration, phase_name,
             fluid, settle_duration=settle_duration, stop_when_empty=stop_when_empty,
-            record_pose=record_pose)
+            record_pose=record_pose, record_motion_failure=record_motion_failure)
         if not ok:
             print('\nPartial fluid results (motion aborted):')
             print_fluid_summary(fluid)
@@ -287,6 +294,9 @@ def execute_pour(simulator, station, station_context, plant, plant_context, mesh
     if not run_motion(transport_pose, TRANSPORT_DURATION, 'PHASE 7: Transporting to beaker...'):
         return False
 
+    if observe_grasp is not None:
+        observe_grasp("transport")
+
     def tilt_pose(s):
         theta = np.deg2rad(max_tilt_deg * smoothstep(s))
         rotation = RotationMatrix.MakeYRotation(theta) @ R_start
@@ -302,6 +312,11 @@ def execute_pour(simulator, station, station_context, plant, plant_context, mesh
     if not run_motion(tilt_pose, tilt_duration, 'PHASE 8: Tilting vessel...',
                       stop_when_empty=not complete_tilt):
         return False
+
+    if record_pour_pose is not None:
+        target = tilt_pose(1.)
+        record_pour_pose(target.multiply(np.array([0., 0., vessel_spec.height])),
+                         target.rotation().matrix()[:, 2])
 
     if complete_tilt or not fluid.is_empty:
         fixed_pour_pose = tilt_pose(1.)

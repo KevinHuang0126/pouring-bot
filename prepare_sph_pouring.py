@@ -26,6 +26,10 @@ CUP_BOTTOM = 0.004
 PARTICLE_RADIUS = 0.003
 
 
+class SphNumericalError(RuntimeError):
+    pass
+
+
 @dataclass(frozen=True)
 class VesselProfile:
     """Outer and inner (z, radius) rings, from base to common open rim."""

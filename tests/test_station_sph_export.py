@@ -35,7 +35,13 @@ def test_station_samples_measured_poses_and_reuses_mesh_dimensions(tmp_path):
     simulation.time = 5.125
     poses["tube"] = RigidTransform(RotationMatrix.MakeYRotation(0.1), [0.43, -0.16, 0.24])
     export.record_pose()
-    export.save()
+    export.record_motion_failure("slip_or_drop", "tilt", .03, 2.)
+    export.save(motion_completed=False, pickup_success=True)
+    status = json.loads((output / "station_motion.json").read_text())
+    assert status["motion_failure"] == {
+        "reason": "slip_or_drop", "phase": "tilt", "drake_time_s": .125,
+        "position_error_m": .03, "orientation_error_deg": 2.,
+    }
 
     trajectory = output / "source_trajectory.csv"
     samples = load_trajectory(trajectory)["source"]

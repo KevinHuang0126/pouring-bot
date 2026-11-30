@@ -116,41 +116,41 @@ The saved `shared_trajectories/shasha/source_trajectory.csv` has a valid tilted 
 
 ### Paired ML versus fixed-height transfer benchmark
 
-Run ten paired trials with the same generated vessel and fill for both grasp strategies. The benchmark samples from the pinned shape families using seed `84211` by default. It uses the upstream training ranges for height (0.14–0.16 m), mass (0.05–0.07 kg), and radius scale (0.94–1.06), and samples the source position within the rectangle between the two upstream positions. By default it samples 25–65% fill and uses 3.5 mm particles. It resamples candidates that cannot fit the requested fill at the selected spacing or are too short for the fixed grasp. The fixed-height baseline defaults to 0.09 m.
+Screen 40 paired trajectories in Drake before starting any fluid simulations.
 
 ```bash
-cd ~/pouring-bot
 git fetch origin shasha/ml-grasp-dataset
 export PYTHONPATH="$PWD/.venv/splishsplash/build/lib"
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
-bench=sph_pouring_trial/grasp_transfer_10
-.venv/bin/python benchmark_grasp_transfer.py --trials 10 --seed 84211 \
-  --fixed-grasp-height 0.09 --particle-spacing 0.0035 \
-  --fill-fraction-min 0.25 --fill-fraction-max 0.65 --output "$bench"
+bench=$(mktemp -d sph_pouring_trial/grasp_transfer_40_XXXXXX)
+.venv/bin/python benchmark_grasp_transfer.py --output "$bench" --drake-only \
+  --trials 40 --seed 84213 --geometry-set mixed --balanced-families
 ```
 
-For a new benchmark, escaped-particle retirement is enabled by default. Rebuild an existing binding with `bash scripts/setup_sph.sh` before the first retirement run. Use `--no-retire-escaped` for a control benchmark or `--escape-plane-z -0.1` to request a lower cutoff in world meters. The evaluator rejects a plane that lies too close to either vessel. Older manifests resume with retirement disabled, and new manifests keep their saved setting.
-
-Resume with the same output directory. Completed methods and completed Drake stages are reused. Incomplete attempts remain on disk, and each new attempt gets its own folder. Repeating an explicit option on resume requires it to match the saved settings.
+Continue with SPH using the saved Drake outcomes and trajectories.
 
 ```bash
 .venv/bin/python benchmark_grasp_transfer.py --output "$bench" --resume
 ```
 
-A lower-resolution one-pair smoke benchmark uses the same scoring horizon.
+To compare full-motion replay with automatic pre-pour restart, copy the Drake-only checkpoint before starting SPH. Run the default continuation above and run the full-motion continuation on the copy.
 
 ```bash
-.venv/bin/python benchmark_grasp_transfer.py --trials 1 --seed 84212 \
-  --particle-spacing 0.006 --fill-fraction-min 0.12 --fill-fraction-max 0.18 \
-  --output sph_pouring_trial/grasp_transfer_smoke
+full=$(mktemp -d sph_pouring_trial/grasp_transfer_full_motion_XXXXXX)
+cp -a "$bench/." "$full/"
+.venv/bin/python benchmark_grasp_transfer.py --output "$full" --resume --sph-start-time 0
 ```
 
-Both Drake attempts run before SPH for each pair. To pass, a method must complete pickup and the active pour, and the recorded pose at the end of the pour must be tilted at least 60° with its mouth within 75 mm and its axis within 28° of the commanded pose. Recovery starts after the scoring endpoint, so an abort during recovery is recorded separately from active-pour success. An unsuccessful Drake attempt scores zero and skips SPH. Successful attempts replay serially and headlessly using the saved fill and automatic stationary start selection, including its full-replay fallback. The evaluator holds the final active-pour pose fixed for another second of fluid simulation before scoring, with Drake time held at the recorded endpoint.
+The model is the upstream numerical random forest trained on `diverse_n10_p1_20261122_103654_seed84210` at commit `2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3`. The benchmark fits once using seed `93717` from the upstream 120-vs-450 comparison and saves all selected candidate heights before Drake starts. The previous integration used seed `84210`. The fixed baseline uses absolute 0.09 m. The upstream 450-row comparison used the width-feasible candidate closest to a learned 0.73 height fraction. Candidate heights, features and model settings are recorded in the manifest. The training target is stable grasp success.
 
-The score is `100 * in_receiver / total_particles`. Particle volumes are uniform within a run, and only centers inside the receiver contribute. Particles still in flight count outside both vessels. The endpoint score is provisional and resolution-dependent. The mean, median, and population standard deviation include zeros for methods that failed in Drake or SPH. SPH success rates describe completed solver evaluations, reported both across all completed methods and conditional on Drake success. Paired differences are ML minus manual in percentage points.
+Mixed runs split trials evenly between the nine training families with fresh profile variations and the four upstream novel families with fresh variations (hourglass, stepped, double_bulge, collared). An odd trial goes to the familiar split. `--geometry-set familiar` and `--geometry-set held-out` run just one split. With `--balanced-families`, counts within a split differ by at most one. The sampler uses the upstream knot and radial perturbations, 0.14–0.16 m heights, 0.05–0.07 kg masses and the two upstream source positions. Both policies share each profile, mass, source position, 25–65% default fill range and 3.5 mm default particle spacing. Exact training and previously evaluated novel profiles are excluded before scoring any candidates.
 
-`trials.csv` contains one row per method in each pair. `summary.json` contains aggregate and paired statistics. `trials.json` stores seeds, sampled geometry, stage checkpoints, errors, and paths relative to the output directory. Each pair has a shared profile snapshot and separate `ml` and `manual` directories containing Drake trajectories, logs, and SPH reports where available.
+Drake records width and IK feasibility, bilateral finger contact at closure, lift gain, retained grasp through transport, measured tilt pose and completion of the active pour. Pickup requires a gain above 60 mm and uses the planner's 25 mm and 20° relative-pose tolerances. The measured pour pose at tilt and at the end of the active pour must be at least 60° tilted, within 75 mm for mouth position and within 28° for the vessel axis. Recovery happens after the active-pour scoring endpoint.
+
+Physical Drake failures contribute zero transfer and skip SPH. Software failures and numerical SPH failures have missing transfer scores and separate counts. For successful Drake trajectories, automatic SPH start applies the same restart criteria to each trajectory and falls back to full replay when necessary. SPH holds the last active-pour pose for one fluid-simulation second. Native escape retirement is enabled by default and retired particles count as spilled. The transfer score is 100 times receiver particles divided by the original initialized particle count. This resolution-dependent metric uses particle centers.
+
+`trials.csv` contains per-method outcomes. `summary.json` reports overall, split and family results, transfer conditional on Drake success, paired percentage-point differences with 10,000-resample percentile bootstrap intervals, and exact two-sided McNemar tests. Transfer pairs require a score for both methods. `trials.json` records provenance, geometry, frozen predictions and checkpoints. Resume reuses completed stages. The replay mode can change before the first SPH attempt. Earlier manifest versions remain available for analysis in their original directories.
 
 #### Escaped-particle retirement
 
