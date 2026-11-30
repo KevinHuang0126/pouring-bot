@@ -1,0 +1,11 @@
+fold,scenarios,demonstrations,logistic_success,squared_loss_success,fixed_success,controller_success,oracle_success,fixed_fraction
+0,9,184,8,7,5,8,9,0.73
+1,9,185,6,5,4,6,9,0.80
+2,9,181,8,7,6,6,8,0.73
+3,9,179,7,6,6,6,9,0.73
+4,9,186,6,5,5,5,7,0.73
+5,9,180,6,7,6,6,9,0.73
+6,9,183,7,7,5,5,9,0.60
+7,9,185,6,6,4,5,9,0.73
+8,9,183,7,6,7,5,9,0.73
+9,9,181,8,6,6,5,8,0.73

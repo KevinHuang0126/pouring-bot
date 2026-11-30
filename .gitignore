@@ -6,11 +6,18 @@ Desktop.ini
 # Python environments and generated caches
 .venv/
 venv/
+env/
+ENV/
+.pydeps/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.tox/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
 *.egg-info/
 
 # Local credentials and configuration

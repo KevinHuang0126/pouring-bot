@@ -1,0 +1,10 @@
+fold,cups,knn_k,local_k,prob_gate,distance_gate,oracle,controller,clone,balanced,knn,local,ensemble
+conical,10,15,5,5,0,10,0,8,8,0,10,0
+cylinder,10,15,31,10,10,10,10,10,10,9,9,10
+flared_rim,10,5,15,6,2,9,2,6,6,4,7,2
+funnel,10,15,31,4,5,9,6,4,3,4,4,4
+goblet,10,5,31,7,7,9,6,7,7,7,7,6
+inverted_taper,10,15,15,10,10,10,10,10,10,10,10,10
+round_bottom,10,15,15,6,8,10,8,6,6,7,6,8
+shouldered,10,5,31,2,10,10,10,2,3,9,9,10
+waisted_bottle,10,9,31,5,6,9,5,5,5,5,5,5

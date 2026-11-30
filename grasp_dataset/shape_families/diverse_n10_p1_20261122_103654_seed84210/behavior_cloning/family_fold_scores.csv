@@ -1,0 +1,10 @@
+fold,scenarios,demonstrations,logistic_success,squared_loss_success,fixed_success,controller_success,oracle_success,fixed_fraction
+conical,10,178,8,0,0,0,10,0.60
+cylinder,10,176,10,9,9,10,10,0.73
+flared_rim,10,187,6,8,2,2,9,0.60
+funnel,10,189,4,3,4,6,9,0.73
+goblet,10,182,7,8,8,6,9,0.73
+inverted_taper,10,174,10,10,10,10,10,0.73
+round_bottom,10,180,6,7,5,8,10,0.73
+shouldered,10,176,2,4,6,10,10,0.73
+waisted_bottle,10,182,5,8,6,5,9,0.73

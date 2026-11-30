@@ -1,0 +1,49 @@
+{
+  "local_features": [
+    "local_radius_m",
+    "local_slope_dr_dz",
+    "grasp_minus_com_over_height",
+    "radius_over_max_radius"
+  ],
+  "controller_sampled_fraction": "0.60",
+  "query_rule": "farthest held-out cups in standardized cup-feature distance",
+  "zero_shot": {
+    "cups": 90,
+    "local": 58,
+    "clone": 58,
+    "controller": 57,
+    "oracle": 86
+  },
+  "adapted": {
+    "1": {
+      "labeled_cups_per_family": 1,
+      "tested_cups": 81,
+      "local_before": 53,
+      "local_after": 53,
+      "clone_before": 53,
+      "clone_after": 57,
+      "controller": 51,
+      "oracle": 77
+    },
+    "2": {
+      "labeled_cups_per_family": 2,
+      "tested_cups": 72,
+      "local_before": 46,
+      "local_after": 46,
+      "clone_before": 47,
+      "clone_after": 57,
+      "controller": 45,
+      "oracle": 68
+    },
+    "3": {
+      "labeled_cups_per_family": 3,
+      "tested_cups": 63,
+      "local_before": 38,
+      "local_after": 38,
+      "clone_before": 40,
+      "clone_after": 45,
+      "controller": 40,
+      "oracle": 59
+    }
+  }
+}
