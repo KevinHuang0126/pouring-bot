@@ -1,0 +1,37 @@
+{
+  "notes": "https://manipulation.csail.mit.edu/Fall2026/lec/bc_notes.pdf",
+  "method": "discrete negative log likelihood, test action is the mode",
+  "cups": 90,
+  "demonstrations": 203,
+  "cups_with_multiple_successful_heights": 69,
+  "features": [
+    "height_m",
+    "mass_kg",
+    "com_fraction",
+    "max_diameter_m",
+    "radius_at_00",
+    "radius_at_20",
+    "radius_at_40",
+    "radius_at_60",
+    "radius_at_80",
+    "radius_at_100"
+  ],
+  "controller_fraction": 0.55,
+  "controller_sampled_fraction": "0.60",
+  "geometry_holdout": {
+    "scenarios": 90,
+    "logistic_success": 69,
+    "squared_loss_success": 62,
+    "fixed_success": 54,
+    "controller_success": 57,
+    "oracle_success": 86
+  },
+  "family_holdout": {
+    "scenarios": 90,
+    "logistic_success": 58,
+    "squared_loss_success": 57,
+    "fixed_success": 50,
+    "controller_success": 57,
+    "oracle_success": 86
+  }
+}
