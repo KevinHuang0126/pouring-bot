@@ -1,0 +1,19 @@
+# Packages imported by the scripts in this repo.
+# numpy, pandas, and scikit-learn are the versions in the local .pydeps
+# copy the behavior-cloning scripts were run with.
+# matplotlib is the version used to render bc_videos.
+#
+# drake and manipulation have no recorded version here. The pip package
+# is named drake; Python imports it as pydrake. Wheels exist only for
+# specific Ubuntu and Python pairs:
+# https://drake.mit.edu/installation.html
+# See also WSL_SETUP.md. manipulation is Russ Tedrake's course package.
+#
+# render_bc_videos.py also needs the ffmpeg binary on PATH.
+
+numpy==2.5.5
+pandas==3.1.1
+scikit-learn==1.9.1
+matplotlib==3.10.8
+drake
+manipulation
