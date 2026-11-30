@@ -269,7 +269,7 @@ class EscapeRetirement:
 
 def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, on_step=None,
                  diagnostics=False, diagnostic_receiver=None, headless=False, start_time=0.,
-                 final_hold_duration=0., retirement=None):
+                 final_hold_duration=0., retirement=None, step_observer=None):
     """Return solver time, last applied trajectory time, and all fluid centers.
 
     The optional step callback receives the simulation and the start and
@@ -399,7 +399,7 @@ def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, o
             # The solver samples the maps at the updated pose and uses the
             # rigid body's point velocities. step() alone only exports frames.
             started = perf_counter()
-            if retirement is not None:
+            if retirement is not None or step_observer is not None:
                 step_size = tm.getTimeStepSize()
             if not headless and retirement is None:
                 if not simulator.timeStepNoGUI():
@@ -419,6 +419,9 @@ def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, o
                 started = perf_counter()
                 trace.sample(simulation, pose_time, step_start, current_time, source, diagnostic_receiver)
                 diagnostics_seconds += perf_counter() - started
+            if step_observer is not None:
+                step_observer(simulation, step_start, current_time, step_size, pose_time,
+                              settling or replay.hold_source or final_hold_start is not None)
             if on_step is not None:
                 on_step(simulation, step_start, current_time)
             if retirement is not None:

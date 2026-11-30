@@ -1,0 +1,62 @@
+--- a/SPlisHSPlasH/DFSPH/TimeStepDFSPH.cpp
++++ b/SPlisHSPlasH/DFSPH/TimeStepDFSPH.cpp
+@@ -414,8 +414,7 @@
+ 				//////////////////////////////////////////////////////////////////////////
+ 				computeDensityChange(fluidModelIndex, i, h);
+ 
+-				Real densityAdv = m_simulationData.getDensityAdv(fluidModelIndex, i);
+-				densityAdv = max(densityAdv, static_cast<Real>(0.0));
++				Real &densityAdv = m_simulationData.getDensityAdv(fluidModelIndex, i);
+ 
+ 				unsigned int numNeighbors = 0;
+ 				for (unsigned int pid = 0; pid < sim->numberOfPointSets(); pid++)
+@@ -455,7 +454,7 @@
+ 				// If we don't use a warm start, directly compute a pressure value
+ 				// by multiplying the divergence error with the factor.
+ 				//////////////////////////////////////////////////////////////////////////
+-				m_simulationData.getPressureRho2_V(fluidModelIndex, i) = densityAdv * m_simulationData.getFactor(fluidModelIndex, i);
++				m_simulationData.getPressureRho2_V(fluidModelIndex, i) = max(densityAdv, static_cast<Real>(0.0)) * m_simulationData.getFactor(fluidModelIndex, i);
+ #endif
+ 			}
+ 		}
+@@ -651,6 +650,18 @@
+ 		#pragma omp for reduction(+:density_error) schedule(static) 
+ 		for (int i = 0; i < numParticles; i++)
+ 		{
++			unsigned int numNeighbors = 0;
++			for (unsigned int pid = 0; pid < sim->numberOfPointSets(); pid++)
++				numNeighbors += sim->numberOfNeighbors(fluidModelIndex, pid, i);
++
++			// A deficient row has no reliable divergence estimate. Keep its
++			// own pressure zero; supported neighbors can still affect it.
++			if (numNeighbors < (sim->is2DSimulation() ? 7u : 20u))
++			{
++				m_simulationData.getPressureRho2_V(fluidModelIndex, i) = 0.0;
++				continue;
++			}
++
+ 			Real aij_pj = compute_aij_pj(fluidModelIndex, i);
+ 			aij_pj *= h;
+ 
+@@ -672,21 +683,6 @@
+ 			Real& pv_rho2_i = m_simulationData.getPressureRho2_V(fluidModelIndex, i);
+ 			Real residuum = min(s_i - aij_pj, static_cast<Real>(0.0));     // r = b - A*p
+ 
+-			unsigned int numNeighbors = 0;
+-			for (unsigned int pid = 0; pid < sim->numberOfPointSets(); pid++)
+-				numNeighbors += sim->numberOfNeighbors(fluidModelIndex, pid, i);
+-
+-			// in case of particle deficiency do not perform a divergence solve
+-			if (!sim->is2DSimulation())
+-			{
+-				if (numNeighbors < 20)
+-					residuum = 0.0;
+-			}
+-			else
+-			{
+-				if (numNeighbors < 7)
+-					residuum = 0.0;
+-			}
+ 			//pv_rho2_i -= residuum * m_simulationData.getFactor(fluidModelIndex, i);
+ 			pv_rho2_i = max(pv_rho2_i - static_cast<Real>(0.5)*(s_i - aij_pj) * m_simulationData.getFactor(fluidModelIndex, i), static_cast<Real>(0.0));
+ 
