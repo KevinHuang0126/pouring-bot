@@ -1,4 +1,3 @@
-import csv
 import json
 
 import numpy as np
@@ -43,72 +42,43 @@ def test_native_retirement_preserves_survivor_state_and_volume(tmp_path):
         body["mapResolution"] = [24, 24, 24]
     animated.write_text(json.dumps(payload))
 
-    outcome = []
-    for enabled in (False, True):
-        output = tmp_path / str(enabled)
-        history = []
-        tracked = []
+    retirement = EscapeRetirement(requested_plane_z=0.)
+    tracked = []
+    initial_count = None
 
-        def sample(simulation, _, end):
-            if end < .04:
-                return
-            model = simulation.getFluidModel(0)
-            n = model.numActiveParticles()
-            p = np.asarray(model.getFieldBuffer("position"))[:n]
-            v = np.asarray(model.getFieldBuffer("velocity"))[:n]
-            ids = np.asarray(model.getFieldBuffer("id"))[:n]
-            if not history:
-                indices = [0, 2, 4, 6]
-                tracked.extend(int(ids[i]) for i in indices)
-                # Isolated downward, isolated upward, and a downward particle
-                # linked to a survivor just above the cutoff.
-                p[indices] = [[-1, 0, -.10], [-.5, 0, -.02], [-.7, 0, -.002], [-.7, 0, .002]]
-                v[indices] = [[0, 0, -.04], [0, 0, .10], [0, 0, -.04], [0, 0, .04]]
-            order = np.argsort(ids)
-            history.append((end, ids[order], p[order].copy()))
-            if enabled and len(history) == 1:
-                fields = ("position", "velocity", "density", "p / rho^2", "p_v / rho^2", "velocity difference")
-                keep = ids != tracked[0]
-                expected = {name: np.asarray(model.getFieldBuffer(name))[:n][keep].copy()
-                            for name in fields}
-                expected_ids = ids[keep].copy()
-                retirement.advance(model)
-                survivor_count = model.numActiveParticles()
-                assert retirement.count == 1
-                np.testing.assert_array_equal(ids[:survivor_count], expected_ids)
-                for name in fields:
-                    np.testing.assert_array_equal(np.asarray(model.getFieldBuffer(name))[:survivor_count],
-                                                  expected[name])
+    def sample(simulation, _, end):
+        nonlocal initial_count
+        if end < .04 or tracked:
+            return
+        model = simulation.getFluidModel(0)
+        initial_count = model.numActiveParticles()
+        p = np.asarray(model.getFieldBuffer("position"))[:initial_count]
+        v = np.asarray(model.getFieldBuffer("velocity"))[:initial_count]
+        ids = np.asarray(model.getFieldBuffer("id"))[:initial_count]
+        # Below-plane particles retire even with upward velocity or a
+        # neighbor across the plane. The fourth particle stays above.
+        indices = [0, 2, 4, 6]
+        tracked.extend(int(ids[i]) for i in indices)
+        p[indices] = [[-1, 0, -.10], [-.5, 0, -.02], [-.7, 0, -.002], [-.7, 0, .002]]
+        v[indices] = [[0, 0, -.04], [0, 0, .10], [0, 0, -.04], [0, 0, .04]]
+        keep = ~np.isin(ids, tracked[:3])
+        fields = ("position", "velocity", "density", "p / rho^2", "p_v / rho^2", "velocity difference")
+        expected = {name: np.asarray(model.getFieldBuffer(name))[:initial_count][keep].copy()
+                    for name in fields}
+        expected_ids = ids[keep].copy()
+        retirement.advance(model)
+        survivor_count = model.numActiveParticles()
+        assert retirement.count == 3
+        np.testing.assert_array_equal(ids[:survivor_count], expected_ids)
+        for name in fields:
+            np.testing.assert_array_equal(np.asarray(model.getFieldBuffer(name))[:survivor_count],
+                                          expected[name])
 
-        retirement = EscapeRetirement(requested_plane_z=0.) if enabled else None
-        replay_scene(animated, replay, .065, output, headless=True, retirement=retirement, on_step=sample)
-        with (output / "replay_samples.csv").open(newline="") as stream:
-            rows = list(csv.DictReader(stream))
-        assert "active_particles" in rows[0] and "retired_particles" in rows[0]
-        assert "peak_particle_speed_m_s" in rows[0]
-        outcome.append((history, tracked, retirement))
-
-    control, control_ids, _ = outcome[0]
-    culled, culled_ids, retirement = outcome[1]
-    assert control_ids == culled_ids
-    downward, upward, linked, bridge = culled_ids
-    assert downward not in culled[1][1]
-    assert all(particle in culled[1][1] for particle in (upward, linked, bridge))
-    assert all(particle not in culled[-1][1] for particle in (downward, upward))
-    assert retirement.count == len(culled[0][1]) - len(culled[-1][1])
-    assert retirement.count == len(set(culled[0][1]) - set(culled[-1][1]))
+    _, _, final_positions = replay_scene(animated, replay, .045, tmp_path / "height",
+                                         headless=True, retirement=retirement, on_step=sample)
+    assert len(final_positions) + retirement.count == initial_count
     assert retirement.below_zero == retirement.count
     assert retirement.volume_m3 == pytest.approx(retirement.count * (2 * config.particle_radius)**3)
-    assert len(control) == len(culled)
-    peak_position_error = 0.
-    for off_step, on_step in zip(control, culled):
-        assert off_step[0] == on_step[0]
-        off_mask = ~np.isin(off_step[1], control_ids)
-        on_mask = ~np.isin(on_step[1], culled_ids)
-        np.testing.assert_array_equal(off_step[1][off_mask], on_step[1][on_mask])
-        peak_position_error = max(peak_position_error, np.max(abs(off_step[2][off_mask] - on_step[2][on_mask])))
-    # Native reduction and iteration order can differ after compaction.
-    assert peak_position_error < .01 * (2 * config.particle_radius)
 
     def drain(simulation, start, _):
         if start == 0.:
@@ -125,7 +95,7 @@ def test_native_retirement_preserves_survivor_state_and_volume(tmp_path):
     _, _, final_positions = replay_scene(animated, replay, .002, empty_output,
                                          retirement=retirement, on_step=drain)
     assert not len(final_positions)
-    assert retirement.count == len(culled[0][1])
+    assert retirement.count == initial_count
     frames = load_frames(empty_output, payload["Configuration"]["dataExportFPS"])
     assert frames[0][2].shape == (3, 0)
 
@@ -144,6 +114,6 @@ def test_escape_plane_accounts_for_swept_orientation_and_kernel_clearance():
     retirement = EscapeRetirement()
     retirement.configure(simulation, replay, 0., 2., None, receiver, .15)
     assert retirement.geometry_lower_bound_z == pytest.approx(.05)
-    assert retirement.plane_z == pytest.approx(-.03)
+    assert retirement.plane_z == pytest.approx(.01999)
     with pytest.raises(ValueError, match="Escape plane must be at or below"):
         EscapeRetirement(.04).configure(simulation, replay, 0., 2., None, receiver, .15)

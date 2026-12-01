@@ -249,7 +249,7 @@ class EscapeRetirement:
         # Reserve two kernel radii for Bender volume-map contributions and
         # another kernel radius for fluid interaction clearance.
         safe_max = self.geometry_lower_bound_z - 3 * self.support_radius
-        plane = min(0., safe_max - .05) if self.requested_plane_z is None else self.requested_plane_z
+        plane = safe_max - 1e-5 if self.requested_plane_z is None else self.requested_plane_z
         if not np.isfinite(plane) or plane > safe_max:
             raise ValueError(f"Escape plane must be at or below {safe_max:.6g} m for this replay")
         self.plane_z = float(plane)
@@ -269,7 +269,7 @@ class EscapeRetirement:
 
 def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, on_step=None,
                  diagnostics=False, diagnostic_receiver=None, headless=False, start_time=0.,
-                 final_hold_duration=0., retirement=None, step_observer=None):
+                 final_hold_duration=0., retirement=None, step_observer=None, sample_particles=True):
     """Return solver time, last applied trajectory time, and all fluid centers.
 
     The optional step callback receives the simulation and the start and
@@ -448,7 +448,7 @@ def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, o
                     fluid_frames.append((frame, current_time, pose_time,
                                          replay.input_time_origin_s + pose_time))
                 frame_tracking_seconds += perf_counter() - started
-            if current_time >= next_sample:
+            if sample_particles and current_time >= next_sample:
                 peak_speed, peak_acceleration, peak_z = 0., 0., None
                 active = 0
                 for j in range(simulation.numberOfFluidModels()):
@@ -488,12 +488,13 @@ def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, o
                           for j in range(simulation.numberOfFluidModels()))
             for i in range(model.numActiveParticles())
         ]).reshape(-1, 3)
-        with (output / "replay_samples.csv").open("w", newline="") as stream:
-            writer = csv.writer(stream)
-            writer.writerow(("solver_time_s", "drake_time_s", "dt_s", "steps",
-                             "peak_particle_speed_m_s", "peak_nonpressure_acceleration_m_s2",
-                             "fastest_particle_z_m", "active_particles", "retired_particles"))
-            writer.writerows(samples)
+        if sample_particles:
+            with (output / "replay_samples.csv").open("w", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(("solver_time_s", "drake_time_s", "dt_s", "steps",
+                                 "peak_particle_speed_m_s", "peak_nonpressure_acceleration_m_s2",
+                                 "fastest_particle_z_m", "active_particles", "retired_particles"))
+                writer.writerows(samples)
         simulated = tm.getTime() - initial_time
         wall_s = perf_counter() - clock_start
         metrics = {
@@ -505,8 +506,8 @@ def replay_scene(scene_path, replay, duration, output, *, settle_duration=0.0, o
             "retired_volume_ml": retirement.volume_m3 * 1e6 if retirement is not None else 0.,
             "retirement_s": retirement_seconds,
             "last_dt_s": last_dt,
-            "sampled_peak_particle_speed_m_s": max(row[4] for row in samples),
-            "sampled_peak_nonpressure_acceleration_m_s2": max(row[5] for row in samples),
+            "sampled_peak_particle_speed_m_s": max((row[4] for row in samples), default=None),
+            "sampled_peak_nonpressure_acceleration_m_s2": max((row[5] for row in samples), default=None),
             "initialization_s": init_seconds,
             "simulated_s": simulated,
             "steps": step_count,

@@ -36,7 +36,12 @@ if [[ "$(git -C "$source_dir" rev-parse --verify HEAD 2>/dev/null || true)" != "
     git -C "$source_dir" fetch --depth=1 "$upstream" "$revision"
     git -C "$source_dir" checkout --detach FETCH_HEAD
 fi
-for patch in "$root"/patches/splishsplash-{dfsph-timestep,dfsph-deficient-divergence,viscosity-initial-guess,viscosity-component-convergence,particle-retirement}.patch; do
+for patch in "$root"/patches/splishsplash-{dfsph-timestep,dfsph-deficient-divergence,viscosity-initial-guess,viscosity-component-convergence,particle-retirement,height-retirement}.patch; do
+    # The height patch supersedes part of the original retirement patch.
+    if [[ "$patch" == */splishsplash-particle-retirement.patch ]] &&
+        git -C "$source_dir" apply --reverse --check "$root/patches/splishsplash-height-retirement.patch" 2>/dev/null; then
+        continue
+    fi
     if ! git -C "$source_dir" apply --reverse --check "$patch" 2>/dev/null; then
         git -C "$source_dir" apply "$patch"
     fi

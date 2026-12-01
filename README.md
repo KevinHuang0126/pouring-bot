@@ -128,33 +128,62 @@ bench=$(mktemp -d sph_pouring_trial/grasp_transfer_40_XXXXXX)
   --trials 40 --seed 84213 --geometry-set mixed --balanced-families
 ```
 
-Continue with SPH using the saved Drake outcomes and trajectories.
+Resume the existing 40-trial checkpoint with the headless SPH protocol.
+Rebuild the native binding once to install height-based retirement and both
+solver corrections. The resume command reads the saved Drake outcomes,
+queues the 62 successful trajectories, and skips the 18 physical failures.
 
 ```bash
-.venv/bin/python benchmark_grasp_transfer.py --output "$bench" --resume
+cd /home/wyatt/pouring-bot
+PYTHON=python3.14 bash scripts/setup_sph.sh
+export PYTHONPATH="$PWD/.venv/splishsplash/build/lib"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+bench="$PWD/sph_pouring_trial/grasp_transfer_40_uiLisD"
+.venv/bin/python benchmark_grasp_transfer.py --output "$bench" --resume --resume-sph
 ```
 
-To compare full-motion replay with automatic pre-pour restart, copy the Drake-only checkpoint before starting SPH. Run the default continuation above and run the full-motion continuation on the copy.
-
-```bash
-full=$(mktemp -d sph_pouring_trial/grasp_transfer_full_motion_XXXXXX)
-cp -a "$bench/." "$full/"
-.venv/bin/python benchmark_grasp_transfer.py --output "$full" --resume --sph-start-time 0
-```
+Repeat the last command to continue an interrupted run. The fast protocol is
+fixed at the first SPH attempt. It uses 6 mm spacing where the saved fill fits,
+then tries 5, 4, and 3.5 mm as needed. Both methods in a pair use the same
+spacing. Each SPH subprocess is limited to 295 seconds and timeouts are
+reported separately. The fast protocol keeps the existing safe pre-pour
+restart checks, the motion through the recovery tilt, and a one-second
+settling hold. It skips the recorded tail only when the vessel stays within
+15 degrees of upright and the remaining measured motion stays below 0.05 m/s
+and 0.4 rad/s at the recorded samples. It keeps the full recorded trajectory
+when the tail fails those checks.
 
 The model is the upstream numerical random forest trained on `diverse_n10_p1_20261122_103654_seed84210` at commit `2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3`. The benchmark fits once using seed `93717` from the upstream 120-vs-450 comparison and saves all selected candidate heights before Drake starts. The previous integration used seed `84210`. The fixed baseline uses absolute 0.09 m. The upstream 450-row comparison used the width-feasible candidate closest to a learned 0.73 height fraction. Candidate heights, features and model settings are recorded in the manifest. The training target is stable grasp success.
 
 Mixed runs split trials evenly between the nine training families with fresh profile variations and the four upstream novel families with fresh variations (hourglass, stepped, double_bulge, collared). An odd trial goes to the familiar split. `--geometry-set familiar` and `--geometry-set held-out` run just one split. With `--balanced-families`, counts within a split differ by at most one. The sampler uses the upstream knot and radial perturbations, 0.14–0.16 m heights, 0.05–0.07 kg masses and the two upstream source positions. Both policies share each profile, mass, source position, 25–65% default fill range and 3.5 mm default particle spacing. Exact training and previously evaluated novel profiles are excluded before scoring any candidates.
 
-Drake records width and IK feasibility, bilateral finger contact at closure, lift gain, retained grasp through transport, measured tilt pose and completion of the active pour. Pickup requires a gain above 60 mm and uses the planner's 25 mm and 20° relative-pose tolerances. The measured pour pose at tilt and at the end of the active pour must be at least 60° tilted, within 75 mm for mouth position and within 28° for the vessel axis. Recovery happens after the active-pour scoring endpoint.
+Drake records width and IK feasibility, bilateral finger contact at closure, lift gain, retained grasp through transport, measured tilt pose and completion of the active pour. Pickup requires a gain above 60 mm and uses the planner's 25 mm and 20° relative-pose tolerances. The measured pour pose at tilt and at the end of the active pour must be at least 60° tilted, within 75 mm for mouth position and within 28° for the vessel axis. The fast SPH protocol uses a separate scoring endpoint after the recovery tilt.
 
-Physical Drake failures contribute zero transfer and skip SPH. Software failures and numerical SPH failures have missing transfer scores and separate counts. For successful Drake trajectories, automatic SPH start applies the same restart criteria to each trajectory and falls back to full replay when necessary. SPH holds the last active-pour pose for one fluid-simulation second. Native escape retirement is enabled by default and retired particles count as spilled. The transfer score is 100 times receiver particles divided by the original initialized particle count. This resolution-dependent metric uses particle centers.
+The primary fluid metric is received volume divided by received plus confirmed
+spilled volume. Fluid retained in the source does not reduce efficiency.
+Active particles outside both vessels at scoring are reported as unresolved,
+with efficiency bounds. Dispensed volume includes received, confirmed spilled,
+and unresolved volume. The report includes spill relative to dispensed volume
+and transfer relative to initialized volume. Efficiency is undefined without
+resolved dispensed fluid. Physical Drake failures contribute zero to overall
+efficiency and skip SPH. Software errors, numerical failures, and timeouts
+remain unscored.
 
-`trials.csv` contains per-method outcomes. `summary.json` reports overall, split and family results, transfer conditional on Drake success, paired percentage-point differences with 10,000-resample percentile bootstrap intervals, and exact two-sided McNemar tests. Transfer pairs require a score for both methods. `trials.json` records provenance, geometry, frozen predictions and checkpoints. Resume reuses completed stages. The replay mode can change before the first SPH attempt. Earlier manifest versions remain available for analysis in their original directories.
+`trials.csv` includes manipulation outcomes, all fluid volumes, efficiency,
+particle count, runtime, and restart use. `summary.json` reports overall,
+split, and family results, successful-pour efficiency, paired differences in
+efficiency and volumes, bootstrap intervals, and exact McNemar tests for
+manipulation outcomes. `trials.json` records provenance, geometry, frozen
+predictions, and checkpoints. Resume reuses completed stages.
 
 #### Escaped-particle retirement
 
-The escape plane is below a conservative bound on the lowest receiver or swept source geometry across the replay. It leaves at least three SPH kernel support radii of clearance. The automatic plane adds another 50 mm and is at or below world Z = 0. A particle is eligible only below that plane with downward velocity. A group still connected to retained fluid within kernel support stays active. The pouring scene uses downward gravity and has no solid geometry below the padded boundary. This cutoff treats detached falling groups as irreversible misses.
+The fixed escape plane is below a conservative bound on the receiver and swept
+source geometry, leaving at least three kernel support radii of clearance.
+Once a particle crosses below that plane, it is removed from the native active
+set and its volume is counted as confirmed spill. The scene has downward
+gravity and no structure below the plane that could return liquid to either
+vessel.
 
 The native DFSPH binding compacts the active particle set and its neighbor search while preserving survivor IDs, mass, and solver warm starts. Retired particles stop participating in force calculations and CFL. Reports distinguish `active_outside_both` from `retired_particles`, with both included in `outside_both`. `retired_volume_ml` accumulates the retired native particle mass divided by rest density. `total_particles` still counts the original fill. `below_world_z_zero` counts active centers below zero at the endpoint and retired centers that were below zero when retired. The sampled step log records active and retired counts and peak active speed.
 

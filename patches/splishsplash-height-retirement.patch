@@ -1,0 +1,78 @@
+--- a/SPlisHSPlasH/FluidModel.cpp
++++ b/SPlisHSPlasH/FluidModel.cpp
+@@ -403,11 +403,8 @@
+ 
+ 	const unsigned int n = numActiveParticles();
+ 	const auto escaped = [&](unsigned int i) {
+-		return m_particleState[i] == ParticleState::Active &&
+-			m_x[i].z() < planeZ && m_v[i].allFinite() && m_x[i].allFinite() && m_v[i].z() < 0;
++		return m_particleState[i] == ParticleState::Active && m_x[i].z() < planeZ;
+ 	};
+-
+-	// Avoid allocation and another neighbor search on steps without escapes.
+ 	unsigned int first = 0;
+ 	while (first < n && !escaped(first))
+ 		++first;
+@@ -423,53 +420,7 @@
+ 		(m_viscosity && m_viscosity->getMethodName() != "Weiler et al. 2018"))
+ 		throw std::logic_error("Unsupported particle state for escaped-particle retirement");
+ 
+-	std::vector<unsigned char> retire(n, 0);
+-	Real highestEscape = m_x[first].z();
+-	Real lowestRetained = std::numeric_limits<Real>::infinity();
+-	for (unsigned int i = 0; i < n; ++i)
+-	{
+-		if (i >= first && escaped(i))
+-		{
+-			retire[i] = 1;
+-			highestEscape = std::max(highestEscape, m_x[i].z());
+-		}
+-		else
+-			lowestRetained = std::min(lowestRetained, m_x[i].z());
+-	}
+ 	auto *neighbors = sim->getNeighborhoodSearch();
+-	if (highestEscape + sim->getSupportRadius() >= lowestRetained)
+-	{
+-		// Only remove disconnected groups. Use post-integration positions,
+-		// since the solver's neighbor lists are from before integration.
+-		neighbors->findNeighbors();
+-		std::vector<unsigned int> component;
+-		for (unsigned int i = first; i < n; ++i)
+-		{
+-			if (retire[i] != 1)
+-				continue;
+-			component.assign(1, i);
+-			retire[i] = 2;
+-			bool linkedToSurvivor = false;
+-			for (size_t k = 0; k < component.size(); ++k)
+-			{
+-				const unsigned int index = component[k];
+-				for (unsigned int j = 0; j < sim->numberOfNeighbors(m_pointSetIndex, m_pointSetIndex, index); ++j)
+-				{
+-					const unsigned int nb = sim->getNeighbor(m_pointSetIndex, m_pointSetIndex, index, j);
+-					if (retire[nb] == 0)
+-						linkedToSurvivor = true;
+-					else if (retire[nb] == 1)
+-					{
+-						retire[nb] = 2;
+-						component.push_back(nb);
+-					}
+-				}
+-			}
+-			if (linkedToSurvivor)
+-				for (const unsigned int index : component)
+-					retire[index] = 0;
+-		}
+-	}
+ 
+ 	// The active prefix is shared by integration, neighbor search and CFL.
+ 	// Move native state together, preserving survivor order and persistent IDs.
+@@ -479,7 +430,7 @@
+ 	double volume = 0.0;
+ 	for (unsigned int i = first; i < n; ++i)
+ 	{
+-		if (retire[i])
++		if (escaped(i))
+ 		{
+ 			belowZero += m_x[i].z() < 0;
+ 			volume += static_cast<double>(m_masses[i]) / m_density0;

@@ -35,7 +35,7 @@ def simulations(monkeypatch):
     failures = {}
     interrupt_after = set()
 
-    def run_logged(script, args, log):
+    def run_logged(script, args, log, *, timeout=None):
         if script == "run_ml_sph_pour.py":
             # --drake-only is a flag, and --grasp-height may follow it.
             def get(name):
@@ -104,22 +104,29 @@ def simulations(monkeypatch):
             calls.append((trial_id, method, "sph", list(args)))
             if failures.get((trial_id, method)) == "sph":
                 raise bench.SphNumericalFailure("Solver error")
-            assert get("--end-drake-time") == 3.
+            fast = "--benchmark-fast" in args
+            assert get("--end-drake-time") == (5. if fast else 3.)
+            assert timeout == (bench.FAST_TIMEOUT_S if fast else None)
             assert get("--final-hold-duration") == bench.FINAL_HOLD_S
             config = bench.read_json(package / "cups.json")
-            assert get("--particle-spacing") == 2 * config["particle_radius"]
+            assert get("--particle-spacing") == (.006 if fast else 2 * config["particle_radius"])
             run = Path(get("--output"))
             run.mkdir(parents=True)
             receiver = 0 if failures.get((trial_id, method)) == "zero" else (7 if method == "ml" else 4)
             retire = "--retire-escaped" in args
             retired = 1 if retire else 0
+            from evaluate_sph_spill import volume_metrics
+            volumes = volume_metrics({"total_particles": 10, "in_source": 1, "in_receiver": receiver,
+                                      "retired_particles": retired, "active_outside_both": 9 - receiver - retired},
+                                     float(get("--particle-spacing"))**3 * 1e6)
             bench.atomic_json(run / "spill_report.json", {
+                **volumes,
                 "total_particles": 10, "in_receiver": receiver,
                 "sph_start": {"requested": get("--sph-start-time"),
                               "initial_zero_fluid_velocity_assumption_used": get("--sph-start-time") == "auto"}, "sph_runtime_s": 4.5,
                 "escape_retirement": {"enabled": retire},
                 "active_particles": 10 - retired, "retired_particles": retired,
-                "retired_volume_ml": retired * .04, "active_outside_both": 9 - receiver - retired,
+                "retired_volume_ml": volumes["spilled_volume_ml"] if fast else retired * .04, "active_outside_both": 9 - receiver - retired,
                 "in_source": 1, "outside_both": 9 - receiver, "below_world_z_zero": 1,
                 "particle_spacing_m": get("--particle-spacing"),
                 "initial_fill": {"requested_fill_fraction": config["fill_fraction"],
@@ -423,3 +430,25 @@ def test_closure_contact_and_transport_relative_pose(tmp_path, simulations):
     assert ml["failure_code"] == "initial_grasp_failure"
     assert manual["initial_grasp"] and manual["pickup"] and not manual["transport"]
     assert manual["sph_status"] == "skipped"
+
+
+
+def test_fast_resume_pairs_geometry_skips_failures_and_never_runs_drake_again(tmp_path, simulations):
+    calls, failures, _ = simulations
+    failures[("trial_002", "manual")] = "pickup"
+    settings = {"trials": 2, "fill_fraction_min": .25, "fill_fraction_max": .25}
+    initial = bench.benchmark(tmp_path, settings, drake_only=True)
+    assert initial["trials"][1]["methods"]["manual"]["drake_success"] is False
+    drake_calls = len(calls)
+    checkpoint = bench.benchmark(tmp_path, resume=True, resume_sph=True)
+    assert {call[2] for call in calls[drake_calls:]} == {"sph"}
+    assert len(calls) - drake_calls == 3
+    assert checkpoint["sph_protocol"] == bench.FAST_PROTOCOL
+    summary = bench.read_json(tmp_path / "summary.json")
+    assert summary["paired_performance"]["overall_efficiency_percent"]["count"] == 2
+    assert summary["paired_performance"]["pouring_efficiency_percent"]["count"] == 1
+    rejected = checkpoint["trials"][1]["methods"]["manual"]
+    assert rejected["sph_status"] == "skipped" and rejected.get("sph_attempt") is None
+    before = len(calls)
+    bench.benchmark(tmp_path, resume=True, resume_sph=True)
+    assert len(calls) == before

@@ -64,6 +64,31 @@ def classify(positions, source_origin, source_rotation, *, config=DEFAULT_CONFIG
     }
 
 
+def volume_metrics(counts, particle_volume_ml):
+    source = counts["in_source"]
+    received = counts["in_receiver"]
+    spilled = counts["retired_particles"]
+    airborne = counts["active_outside_both"]
+    dispensed = received + spilled + airborne
+    resolved = received + spilled
+    total = counts["total_particles"]
+    if source + dispensed != total or total <= 0:
+        raise ValueError("Fluid volume does not balance")
+    return {
+        "initial_volume_ml": total * particle_volume_ml,
+        "source_volume_ml": source * particle_volume_ml,
+        "received_volume_ml": received * particle_volume_ml,
+        "spilled_volume_ml": spilled * particle_volume_ml,
+        "unresolved_airborne_volume_ml": airborne * particle_volume_ml,
+        "dispensed_volume_ml": dispensed * particle_volume_ml,
+        "pouring_efficiency_percent": 100 * received / resolved if resolved else None,
+        "spill_percent_of_dispensed": 100 * spilled / dispensed if dispensed else None,
+        "transfer_percent_of_initial": 100 * received / total,
+        "efficiency_lower_percent": 100 * received / dispensed if dispensed else None,
+        "efficiency_upper_percent": 100 * (received + airborne) / dispensed if dispensed else None,
+    }
+
+
 def evaluate(
     trajectory: str | Path | TrajectoryRecorder,
     output: str | Path | None = None,
@@ -85,6 +110,7 @@ def evaluate(
     final_hold_duration: float = 0.,
     retire_escaped: bool = False,
     escape_plane_z: float | None = None,
+    benchmark_fast: bool = False,
 ) -> dict:
     """Replay a CSV or an in-memory Drake recorder and return the JSON report.
 
@@ -195,6 +221,8 @@ def evaluate(
 
     # The native simulator owns process-global state.
     options = {"headless": True} if export_fps == 0 else {}
+    if benchmark_fast:
+        options["sample_particles"] = False
     if start:
         options["start_time"] = start
     if final_hold_duration:
@@ -248,6 +276,7 @@ def evaluate(
         report["initial_fill"] = json.loads(scene.read_text())["initialFill"]
     else:
         report["initial_fill_metadata_status"] = "Legacy box: original planner fill fraction unavailable"
+    report.update(volume_metrics(report, (2 * config.particle_radius) ** 3 * 1e6))
     (output / "spill_report.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 
@@ -301,9 +330,12 @@ def main():
     export.add_argument("--export-fps", type=float, default=30., help="VTK frames per second")
     export.add_argument("--headless", action="store_true", help="Skip VTK output and keep the spill report")
     parser.add_argument("--cfl-factor", type=float, help="Override the template CFL factor")
+    parser.add_argument("--benchmark-fast", action="store_true", help="Suppress detailed replay sampling in headless mode")
     parser.add_argument("--diagnostics", action="store_true", help="Write per-step particle diagnostics")
     parser.add_argument("--config", type=Path, help="JSON cup and fill overrides")
     args = parser.parse_args()
+    if args.benchmark_fast and (not args.headless or args.diagnostics):
+        parser.error("--benchmark-fast requires --headless and disables particle diagnostics")
     if args.station_export is not None and args.config is not None:
         parser.error("--station-export uses the cup configuration from Drake")
     trajectory = args.trajectory
@@ -324,7 +356,7 @@ def main():
             particle_spacing=args.particle_spacing,
             restart_thresholds=read_restart_thresholds(args.sph_restart_thresholds),
             end_drake_time=args.end_drake_time, final_hold_duration=args.final_hold_duration,
-            retire_escaped=args.retire_escaped, escape_plane_z=args.escape_plane_z,
+            retire_escaped=args.retire_escaped, escape_plane_z=args.escape_plane_z, benchmark_fast=args.benchmark_fast,
         )
     except SphNumericalError as exc:
         parser.exit(3, f"SPH numerical failure: {exc}\n")

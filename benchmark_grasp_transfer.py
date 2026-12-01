@@ -34,10 +34,17 @@ FINAL_HOLD_S = 1.
 COUNTS = ("total_particles", "in_receiver", "in_source", "outside_both", "below_world_z_zero")
 RETIREMENT_OPTIONS = ("retire_escaped", "escape_plane_z")
 RETIREMENT_FIELDS = ("active_particles", "retired_particles", "retired_volume_ml", "active_outside_both")
+FAST_SPACING_M = (.006, .005, .004, .0035)
+FAST_TIMEOUT_S = 295
+FAST_PROTOCOL = "height-retirement-6mm-v1"
+VOLUME_FIELDS = ("initial_volume_ml", "source_volume_ml", "received_volume_ml", "spilled_volume_ml",
+                 "unresolved_airborne_volume_ml", "dispensed_volume_ml", "pouring_efficiency_percent",
+                 "spill_percent_of_dispensed", "transfer_percent_of_initial",
+                 "efficiency_lower_percent", "efficiency_upper_percent")
 SCORING = (
-    "Provisional, resolution-dependent particle-center endpoint score, "
-    "100 * in_receiver / initialized_particle_count. Physical Drake failures score zero. Software and numerical failures have missing scores. "
-    "The score does not measure validated physical spill volume."
+    "Primary score is pouring efficiency, received / (received + confirmed spill). "
+    "Physical Drake failures score zero overall and skip SPH. Unresolved particles are reported separately. "
+    "Undefined efficiency and software or numerical failures have missing scores."
 )
 SCHEMA_VERSION = 3
 DRAKE_STAGES = ("feasible_grasp", "initial_grasp", "pickup", "transport", "pour_pose", "active_pour")
@@ -47,6 +54,10 @@ SAMPLE_FIELDS = ("family", "height_m", "mass_kg", "radius_scale", "source_x_m", 
 
 
 class SphNumericalFailure(RuntimeError):
+    pass
+
+
+class SphTimeout(RuntimeError):
     pass
 
 
@@ -209,11 +220,11 @@ def freeze_predictions(trials):
         }
 
 
-def run_logged(script, args, log):
+def run_logged(script, args, log, *, timeout=None):
     with log.open("w") as stream:
         result = subprocess.run(
             [sys.executable, "-u", str(ROOT / script), *map(str, args)],
-            stdout=stream, stderr=subprocess.STDOUT, cwd=ROOT,
+            stdout=stream, stderr=subprocess.STDOUT, cwd=ROOT, timeout=timeout,
         )
     if script == "evaluate_sph_spill.py" and result.returncode == 3:
         raise SphNumericalFailure(f"SPH numerical failure. See {log.name}.")
@@ -233,7 +244,7 @@ def run_drake(trial, method, settings, profile, attempt):
     run_logged("run_ml_sph_pour.py", args, attempt / "drake.log")
 
 
-def run_sph(package, end_time, settings, attempt, cache):
+def run_sph(package, end_time, settings, attempt, cache, *, fast=False):
     args = [
         "--station-export", package, "--sph-start-time", settings.sph_start_time,
         "--particle-spacing", settings.particle_spacing, "--end-drake-time", end_time,
@@ -244,7 +255,57 @@ def run_sph(package, end_time, settings, attempt, cache):
         args.append("--retire-escaped")
         if settings.escape_plane_z is not None:
             args.extend(("--escape-plane-z", settings.escape_plane_z))
-    run_logged("evaluate_sph_spill.py", args, attempt / "sph.log")
+    if fast:
+        args.append("--benchmark-fast")
+        try:
+            run_logged("evaluate_sph_spill.py", args, attempt / "sph.log", timeout=FAST_TIMEOUT_S)
+        except subprocess.TimeoutExpired as exc:
+            raise SphTimeout(f"SPH exceeded {FAST_TIMEOUT_S} seconds. See sph.log.") from exc
+    else:
+        run_logged("evaluate_sph_spill.py", args, attempt / "sph.log")
+
+
+def fast_scoring_endpoint(path, pour_end):
+    """Keep the recovery tilt and omit only a gentle, nearly upright tail."""
+    times, poses = zip(*load_trajectory(path)["source"])
+    times, poses = np.asarray(times), np.asarray(poses)
+    rotations = Rotation.from_quat(poses[:, [4, 5, 6, 3]])
+    tilt = rotations.as_matrix()[:, 2, 2]
+    speed = np.linalg.norm(np.diff(poses[:, :3], axis=0), axis=1) / np.diff(times)
+    spin = (rotations[:-1].inv() * rotations[1:]).magnitude() / np.diff(times)
+    gentle = np.r_[((speed <= .05) & (spin <= .4)), True]
+    safe = (tilt >= np.cos(np.deg2rad(15.))) & gentle
+    eligible = np.flatnonzero((times >= pour_end) & np.logical_and.accumulate(safe[::-1])[::-1])
+    return float(times[eligible[0]] if eligible.size else times[-1])
+
+
+def prepare_fast_resume(output, state):
+    from prepare_sph_pouring import PouringConfig, initial_profile_fill
+
+    for trial in state["trials"]:
+        results = list(trial["methods"].values())
+        if any(row.get("drake_success") not in (True, False) for row in results):
+            raise ValueError("SPH-only resume requires resolved Drake outcomes in every pair")
+        for row in results:
+            if not row["drake_success"] and row.get("sph_status") != "skipped":
+                raise ValueError("SPH-only resume requires a physical-failure checkpoint")
+        live = [row for row in results if row["drake_success"]]
+        if not live:
+            continue
+        configs = [PouringConfig(**read_json(output / row["cups_config"])) for row in live]
+        for spacing in FAST_SPACING_M:
+            try:
+                for config in configs:
+                    initial_profile_fill(config.source_cavity(), config.fill_fraction, spacing / 2)
+            except ValueError:
+                continue
+            break
+        else:
+            raise ValueError(f"Trial {trial['trial']} has no supported SPH spacing")
+        for row in live:
+            row["sph_particle_spacing_m"] = spacing
+            row["sph_scoring_end_drake_time_s"] = fast_scoring_endpoint(
+                output / row["source_trajectory"], row["pour_end_drake_time_s"])
 
 
 def read_json(path):
@@ -374,6 +435,34 @@ def paired_success(trials, stage):
     return {**counts, "missing_pairs": missing, "mcnemar_exact_p": p_value if missing < len(trials) else None}
 
 
+def score_value(row, key):
+    if key in ("overall_efficiency_percent", "overall_received_volume_ml") and row.get("drake_success") is False:
+        return 0.
+    if key == "overall_received_volume_ml":
+        return row.get("received_volume_ml")
+    return row.get(key)
+
+
+PERFORMANCE_FIELDS = ("overall_efficiency_percent", "pouring_efficiency_percent",
+                      "overall_received_volume_ml", "received_volume_ml", "spilled_volume_ml",
+                      "unresolved_airborne_volume_ml")
+
+
+def paired_performance(trials, key, seed):
+    differences = []
+    for trial in trials:
+        left, right = (score_value(trial["methods"][method], key) for method in METHODS)
+        if left is not None and right is not None:
+            differences.append({"trial": trial["trial"], "ml_minus_baseline_pp": left - right})
+    # The legacy bootstrap helper operates on differences regardless of units.
+    result = paired_transfer(differences, seed)
+    for row in result["by_trial"]:
+        if "ml_minus_baseline_pp" in row:
+            row["ml_minus_baseline"] = row.pop("ml_minus_baseline_pp")
+    result["bootstrap_95_ci"] = result.pop("bootstrap_95_ci_pp")
+    return result
+
+
 def summarize(trials, seed):
     by_method = {}
     for method in METHODS:
@@ -395,6 +484,9 @@ def summarize(trials, seed):
             "sph_numerical_failures": sum(row.get("failure_code") == "sph_numerical_failure" for row in completed),
             "software_errors": sum(row.get("failure_code") in ("drake_error", "sph_error") for row in completed),
         }
+        for key in PERFORMANCE_FIELDS:
+            summary[key] = stats([v for row in completed if (v := score_value(row, key)) is not None])
+        summary["sph_timeouts"] = sum(row.get("failure_code") == "sph_timeout" for row in completed)
         attempted = [row["sph_success"] for row in results if row.get("sph_success") is not None]
         summary["sph_success_rate_given_drake_success"] = statistics.mean(attempted) if attempted else None
         for stage in (*DRAKE_STAGES, "drake_success"):
@@ -417,7 +509,8 @@ def summarize(trials, seed):
         "methods": by_method,
         "paired_ml_minus_baseline_pp": paired_transfer(differences, seed),
         "paired_ml_minus_baseline_pp_given_both_drake_success": paired_transfer(conditional, seed),
-        "paired_success": {stage: paired_success(trials, stage) for stage in DRAKE_STAGES},
+        "paired_success": {stage: paired_success(trials, stage) for stage in (*DRAKE_STAGES, "drake_success")},
+        "paired_performance": {key: paired_performance(trials, key, seed) for key in PERFORMANCE_FIELDS},
     }
 
 
@@ -430,6 +523,8 @@ def write_results(output, state):
                "training_family_overlap", "training_profile_overlap", "novel_development_profile_overlap")
     fields = ("grasp_height_m", "status", "drake_success", *DRAKE_STAGES, "sph_success",
               "sph_status", "transfer_percent", "initial_particle_count", "sph_runtime_s",
+              "sph_particle_spacing_m", "sph_scoring_end_drake_time_s",
+              "overall_efficiency_percent", "overall_received_volume_ml", *VOLUME_FIELDS,
               *COUNTS, *RETIREMENT_FIELDS, "pour_end_drake_time_s", "sph_restart_used",
               "failure_stage", "failure_code", "failure_reason", "source_trajectory", "sph_report")
     stream = io.StringIO(newline="")
@@ -438,12 +533,14 @@ def write_results(output, state):
     for trial in trials:
         for method, result in trial["methods"].items():
             writer.writerow({**{key: trial.get(key) for key in columns}, "grasp_mode": method,
-                             **{key: result.get(key) for key in fields}})
+                             **{key: score_value(result, key) for key in fields}})
     atomic_text(output / "trials.csv", stream.getvalue())
 
     seed = state["settings"]["seed"]
     atomic_json(output / "summary.json", {
-        "settings": state["settings"], "model": state["model"], "scoring": SCORING, "final_hold_s": FINAL_HOLD_S,
+        "settings": state["settings"], "model": state["model"], "scoring": SCORING,
+        "sph_protocol": state.get("sph_protocol"),
+        "sph_timeout_s": FAST_TIMEOUT_S if state.get("sph_protocol") == FAST_PROTOCOL else None, "final_hold_s": FINAL_HOLD_S,
         "distinct_sampled_geometries": len({trial["geometry_id"] for trial in trials}),
         "distinct_sampled_configurations": len({json.dumps([trial[key] for key in SAMPLE_FIELDS]) for trial in trials}),
         **summarize(trials, seed),
@@ -458,9 +555,11 @@ def write_results(output, state):
     })
 
 
-def benchmark(output, overrides=None, *, resume=False, drake_only=False):
+def benchmark(output, overrides=None, *, resume=False, drake_only=False, resume_sph=False):
     """Finish and checkpoint all Drake attempts before starting SPH."""
     overrides = overrides or {}
+    if resume_sph and (not resume or drake_only or overrides):
+        raise ValueError("--resume-sph requires --resume and uses the fixed fast SPH protocol")
     manifest = output / "trials.json"
     if resume:
         state = read_json(manifest)
@@ -487,6 +586,13 @@ def benchmark(output, overrides=None, *, resume=False, drake_only=False):
             "schema_version": SCHEMA_VERSION, "shape_generator_commit": SHASHA_COMMIT,
             "settings": asdict(settings), "trials": trials,
         }
+    if resume_sph and state.get("sph_protocol") != FAST_PROTOCOL:
+        if any("sph_attempt" in row for trial in state["trials"] for row in trial["methods"].values()):
+            raise ValueError("Fast SPH requires a Drake-only checkpoint before the first SPH attempt")
+        prepare_fast_resume(output, state)
+        state["sph_protocol"] = FAST_PROTOCOL
+    if state.get("sph_protocol") == FAST_PROTOCOL and not resume_sph:
+        raise ValueError("Continue this checkpoint with --resume --resume-sph")
     pending = any(result["status"] != "complete" for trial in state["trials"]
                   for result in trial["methods"].values())
     if resume and not pending and (output / "trials.csv").is_file():
@@ -500,7 +606,8 @@ def benchmark(output, overrides=None, *, resume=False, drake_only=False):
             pass
     write_results(output, state)
 
-    for stage in (("drake",) if drake_only else ("drake", "sph")):
+    stages = ("sph",) if resume_sph else ("drake",) if drake_only else ("drake", "sph")
+    for stage in stages:
         for trial in state["trials"]:
             pair = output / f"trial_{trial['trial']:03d}"
             for method, result in trial["methods"].items():
@@ -562,20 +669,26 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
             end_time = inspect_drake(folder, trial, result)
             result.update(status="drake_complete", drake_success=True, pour_end_drake_time_s=end_time)
         else:
+            fast = state.get("sph_protocol") == FAST_PROTOCOL
+            scoring_end = result.get("sph_scoring_end_drake_time_s", result["pour_end_drake_time_s"])
+            spacing = result.get("sph_particle_spacing_m", trial["particle_spacing_m"])
+            if fast:
+                settings = replace(settings, particle_spacing=spacing, sph_start_time="auto",
+                                   retire_escaped=True, escape_plane_z=None)
             if not reuse:
-                run_sph((output / result["source_trajectory"]).parent, result["pour_end_drake_time_s"],
-                        settings, attempt, output / "station_cache")
+                run_sph((output / result["source_trajectory"]).parent, scoring_end, settings, attempt,
+                        output / "station_cache", **({"fast": True} if fast else {}))
             report = read_json(folder / "spill_report.json")
             if (str(report["sph_start"]["requested"]) != settings.sph_start_time
-                    or report["particle_spacing_m"] != trial["particle_spacing_m"]
+                    or report["particle_spacing_m"] != spacing
                     or report["initial_fill"]["requested_fill_fraction"] != trial["fill_fraction"]
-                    or abs(report["applied_drake_time_s"] - result["pour_end_drake_time_s"]) > 1e-8
+                    or abs(report["applied_drake_time_s"] - scoring_end) > 1e-8
                     or report["requested_final_hold_duration_s"] != FINAL_HOLD_S):
                 raise ValueError("SPH report does not match the start mode, paired fill, spacing, or scoring endpoint")
             counts = {key: report[key] for key in COUNTS}
             total = counts["total_particles"]
             initialized = report["initial_fill"]["initialized_particle_count"]
-            if type(initialized) is not int or total != initialized or initialized != result["initial_particle_count"]:
+            if type(initialized) is not int or total != initialized or (not fast and initialized != result["initial_particle_count"]):
                 raise ValueError("SPH particle total differs from the initialized denominator")
             if (any(type(value) is not int or not 0 <= value <= total for value in counts.values())
                     or not total or total != sum(counts[key] for key in ("in_source", "in_receiver", "outside_both"))):
@@ -589,6 +702,11 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
                     or active + retired != total or active_outside + retired != counts["outside_both"]
                     or not isfinite(retired_volume) or retired_volume < 0):
                 raise ValueError("Invalid SPH retirement accounting")
+            if fast and (any(key not in report for key in VOLUME_FIELDS)
+                         or not np.isclose(report["spilled_volume_ml"], retired_volume, rtol=1e-6, atol=1e-9)):
+                raise ValueError("Fast SPH report lacks consistent native spill accounting")
+            result.update({key: report[key] for key in VOLUME_FIELDS if key in report})
+            result["overall_efficiency_percent"] = result.get("pouring_efficiency_percent")
             result.update(counts, status="complete", sph_success=True, sph_status="succeeded",
                           initial_particle_count=initialized,
                           sph_restart_used=report["sph_start"]["initial_zero_fluid_velocity_assumption_used"],
@@ -599,6 +717,7 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
     except (KeyError, TypeError, ValueError, OSError, RuntimeError, IndexError) as exc:
         physical = isinstance(exc, DrakeFailure)
         result.update(status="complete", transfer_percent=0. if physical else None,
+                      overall_efficiency_percent=0. if physical else None,
                       failure_stage=stage, failure_reason=str(exc))
         if stage == "drake":
             result.update(drake_success=False if physical else None,
@@ -608,7 +727,8 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
                 result.update(dict.fromkeys(DRAKE_STAGES))
         else:
             result.update(sph_status="failed", sph_success=False, failure_code=(
-                "sph_numerical_failure" if isinstance(exc, SphNumericalFailure) else "sph_error"
+                "sph_numerical_failure" if isinstance(exc, SphNumericalFailure) else
+                "sph_timeout" if isinstance(exc, SphTimeout) else "sph_error"
             ))
     write_results(output, state)
 
@@ -617,6 +737,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--drake-only", action="store_true")
+    parser.add_argument("--resume-sph", action="store_true", help="Use fast SPH on saved Drake outcomes only")
     parser.add_argument("--geometry-set", choices=("mixed", "familiar", "held-out"))
     parser.add_argument("--balanced-families", action=argparse.BooleanOptionalAction)
     parser.add_argument("--resume", action="store_true", help="Continue using the saved trial settings")
@@ -631,10 +752,10 @@ def main():
     parser.add_argument("--escape-plane-z", type=float, help="Override the safe world-Z cutoff in meters")
     args = vars(parser.parse_args())
     output, resume = args.pop("output").resolve(), args.pop("resume")
-    drake_only = args.pop("drake_only")
+    drake_only, resume_sph = args.pop("drake_only"), args.pop("resume_sph")
     try:
         benchmark(output, {key: value for key, value in args.items() if value is not None},
-                  resume=resume, drake_only=drake_only)
+                  resume=resume, drake_only=drake_only, resume_sph=resume_sph)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.error(str(exc))
     print(f"{SCORING}\nResults: {output / 'summary.json'}")

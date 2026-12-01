@@ -1,3 +1,4 @@
+import pytest
 import unittest
 from collections import Counter
 from tempfile import TemporaryDirectory
@@ -134,3 +135,23 @@ class EvaluatorInterfaceTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "new or empty"):
                 evaluate(recorder, root / "first", scene_dir=cache, config=config)
             self.assertEqual(binding.replay_scene.call_count, 2)
+
+
+
+def test_efficiency_excludes_source_and_tracks_unresolved_volume():
+    from evaluate_sph_spill import volume_metrics
+
+    counts = dict(total_particles=10, in_source=4, in_receiver=3,
+                  retired_particles=1, active_outside_both=2)
+    metrics = volume_metrics(counts, .2)
+    assert metrics["pouring_efficiency_percent"] == 75
+    assert metrics["efficiency_lower_percent"] == 50
+    assert metrics["spill_percent_of_dispensed"] == pytest.approx(100 / 6)
+    assert metrics["transfer_percent_of_initial"] == 30
+    assert metrics["unresolved_airborne_volume_ml"] == .4
+    assert metrics["dispensed_volume_ml"] == pytest.approx(1.2)
+    assert metrics["initial_volume_ml"] == pytest.approx(
+        sum(metrics[key] for key in ("source_volume_ml", "received_volume_ml",
+                                    "spilled_volume_ml", "unresolved_airborne_volume_ml")))
+    counts.update(in_source=10, in_receiver=0, retired_particles=0, active_outside_both=0)
+    assert volume_metrics(counts, .2)["pouring_efficiency_percent"] is None
