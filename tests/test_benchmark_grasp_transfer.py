@@ -452,3 +452,31 @@ def test_fast_resume_pairs_geometry_skips_failures_and_never_runs_drake_again(tm
     before = len(calls)
     bench.benchmark(tmp_path, resume=True, resume_sph=True)
     assert len(calls) == before
+
+
+def test_frozen_manifest_keeps_geometry_and_predictions_and_resets_outcomes(tmp_path):
+    original = tmp_path / "original"
+    original.mkdir()
+    methods = {
+        "ml": {"status": "complete", "grasp_height_m": .08, "drake_success": True,
+               "sph_particle_spacing_m": .004, "received_volume_ml": 8., "spilled_volume_ml": 2.},
+        "manual": {"status": "complete", "grasp_height_m": .09, "drake_success": False},
+    }
+    frozen_ml = {"grasp_height_m": .08, "score": .99}
+    saved = dict(schema_version=bench.SCHEMA_VERSION, shape_generator_commit=bench.SHASHA_COMMIT,
+                 settings={"trials": 40}, model={"seed": 4}, sph_protocol=bench.FAST_PROTOCOL,
+                 trials=[dict(trial=i, frozen_ml=frozen_ml, methods=methods, fill_fraction=.42)
+                         for i in range(1, 41)])
+    bench.atomic_json(original / "trials.json", saved)
+    state, settings = bench.frozen_benchmark(original)
+    assert bench.read_json(original / "trials.json") == saved
+    assert state["model"] == saved["model"] and "sph_protocol" not in state
+    assert settings.early_aim_offset_mm == 20. and settings.aim_taper_start_s == 10.
+    t = state["trials"][0]
+    assert t["frozen_ml"] == frozen_ml and t["fill_fraction"] == .42
+    assert t["methods"] == {m: {"status": "pending"} for m in bench.METHODS}
+    assert t["original_sph_spacing_m"] == .004
+    assert t["original_methods"]["ml"]["received_volume_ml"] == 8.
+    assert bench.sph_timeout(.004) == 1200
+    assert bench.sph_timeout(.005) == bench.sph_timeout(.006) == 295
+    assert bench.pooled_efficiency([methods["ml"], methods["manual"]])["percent"] == 80.

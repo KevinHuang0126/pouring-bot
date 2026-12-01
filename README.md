@@ -191,6 +191,42 @@ New paired Drake screens default to the 20 mm correction with a 10.0 s taper
 start for both methods. Set `--early-aim-offset-mm 0` for the original path.
 Saved checkpoints retain their recorded settings.
 
+#### Final calibrated benchmark from the saved 40 configurations
+
+Start a fresh Drake-only run using the completed original manifest. The frozen
+path reuses geometries, fills, poses, candidate selections and model metadata.
+It regenerates the measured Drake motions with 20 mm and a 10 s taper start
+for both methods. The original benchmark remains available for comparison.
+
+```bash
+cd /home/wyatt/pouring-bot
+export PYTHONPATH="$PWD/sph_pouring_trial/fast_sph_validation_IsKQ5p/native_binding"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+orig="$PWD/sph_pouring_trial/grasp_transfer_40_uiLisD"
+out="$PWD/sph_pouring_trial/grasp_transfer_40_calibrated_final"
+set -o pipefail
+.venv/bin/python -u benchmark_grasp_transfer.py --output "$out" \
+  --from-benchmark "$orig" --drake-only --early-aim-offset-mm 20 --aim-taper-start-s 10 \
+  2>&1 | tee -a "$out.drake.log"
+```
+
+Resume interrupted Drake with `--output "$out" --resume --drake-only`.
+After Drake completes, start or resume SPH with
+`--output "$out" --resume --resume-sph`. Run one driver per output
+directory. SPH uses the original pair spacing where available and seedable,
+with a timeout of 295 seconds at 5 or 6 mm and 1200 seconds below 5 mm.
+Physical Drake failures skip SPH and score zero overall. Software and
+numerical failures have missing fluid scores.
+
+The manifest is updated after each attempt. The driver log shows the current
+trial and method. The summary includes per-trial paired differences, matched
+pooled volumetric efficiencies, matched original-versus-calibrated analyses,
+and a separate listing for development Trials 2, 19, and 30. The summary also
+reports results with those three trials excluded. Pooled efficiency uses
+total received divided by total received plus confirmed spill in measured
+runs. Failure-adjusted efficiency averages per-run efficiency with a zero
+for each physical Drake failure.
+
 #### Escaped-particle retirement
 
 The fixed escape plane is below a conservative bound on the receiver and swept
