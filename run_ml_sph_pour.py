@@ -184,7 +184,7 @@ def run_drake(args, output, hollow, geometry, models_dir):
                                particle_spacing=geometry["particle_spacing_m"])
     station.main(["--vessel", name, "--export-dir", str(drake_output), "--export-partial"],
                  capture=capture, source_xy=(args.source_x, args.source_y), headless=args.headless,
-                 early_aim_offset_m=args.early_aim_offset_mm / 1000.)
+                 early_aim_offset_m=args.early_aim_offset_mm / 1000., aim_taper_start_s=args.aim_taper_start_s)
     return capture
 
 
@@ -212,6 +212,8 @@ def main():
     parser.add_argument("--drake-only", action="store_true")
     parser.add_argument("--early-aim-offset-mm", type=float, default=0.,
                         help="Early tilt correction toward the receiver. Zero preserves the original path.")
+    parser.add_argument("--aim-taper-start-s", type=float, choices=(9., 9.5, 10.), default=10.,
+                        help="Start the one-second taper on the 10-second tilt clock.")
     args = parser.parse_args()
     if not np.isfinite(args.early_aim_offset_mm) or args.early_aim_offset_mm < 0:
         parser.error("--early-aim-offset-mm must be finite and nonnegative")
@@ -229,7 +231,7 @@ def main():
             hollow, geometry, models_dir = generate(args, output, Path(snapshot))
         spacing, fallback = select_particle_spacing(hollow, args.fill_fraction, args.particle_spacing)
         geometry.update(particle_spacing_m=spacing, particle_spacing_fallback_reason=fallback,
-                        early_aim_offset_mm=args.early_aim_offset_mm)
+                        early_aim_offset_mm=args.early_aim_offset_mm, aim_taper_start_s=args.aim_taper_start_s)
         if fallback:
             print(f"Using 3 mm spacing to preserve the requested fill. {fallback}", flush=True)
         capture = run_drake(args, output, hollow, geometry, models_dir)

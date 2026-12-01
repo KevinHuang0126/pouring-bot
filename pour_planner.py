@@ -46,15 +46,16 @@ def smoothstep(s):
     return 3*s**2 - 2*s**3
 
 
-def early_aim_correction(phase, mouth_xy, receiver_xy, offset_m):
+def early_aim_correction(phase, mouth_xy, receiver_xy, offset_m, taper_start=10.):
     """Move the early commanded mouth toward the receiver with zero endpoint slopes."""
-    if not offset_m or not .67 < phase < 1.:
+    if not offset_m or phase <= .67 or phase >= (taper_start + 1.) / 10.:
         return np.zeros(2)
     toward = np.asarray(receiver_xy) - np.asarray(mouth_xy)
     distance = np.linalg.norm(toward)
     if not distance:
         return np.zeros(2)
-    weight = smoothstep((phase - .67) / .11) * (1. - smoothstep((phase - .90) / .10))
+    taper = (phase - .90) / .10 if taper_start == 9. else 10. * phase - taper_start
+    weight = smoothstep((phase - .67) / .11) * (1. - smoothstep(taper))
     shift = offset_m * weight
     # Round the cap over a narrow band so saturation never kinks velocity.
     band = .05 * distance
@@ -152,7 +153,7 @@ def check_grasp(plant, plant_context, vessel_body, X_GV_reference):
 def command_cartesian_motion(simulator, station, station_context, plant, plant_context,
         meshcat, vessel_body, vessel_name, X_GV, pose_function, duration, phase_name,
         fluid, settle_duration=SETTLE_DURATION, stop_when_empty=False, record_pose=None,
-        record_motion_failure=None):
+        record_motion_failure=None, continue_pose_during_settle=False):
     """Track a desired vessel pose with the existing damped differential IK."""
     iiwa = plant.GetModelInstanceByName('iiwa')
     wsg = plant.GetModelInstanceByName('wsg')
@@ -177,7 +178,7 @@ def command_cartesian_motion(simulator, station, station_context, plant, plant_c
     last_reported = -1
     for i in range(1, steps + settle_steps + 1):
         s = min(i / steps, 1.)
-        X_WG_desired = desired_gripper_pose(s)
+        X_WG_desired = desired_gripper_pose(i / steps if continue_pose_during_settle else s)
         X_WG_actual = get_gripper_pose(plant, plant_context)
         position_error = X_WG_desired.translation() - X_WG_actual.translation()
         linear_feedforward = (X_WG_desired.translation() - X_WG_previous.translation()) / dt
@@ -230,7 +231,7 @@ def command_cartesian_motion(simulator, station, station_context, plant, plant_c
         X_WG_previous = X_WG_desired
 
     X_WG_final = get_gripper_pose(plant, plant_context)
-    X_WG_goal = desired_gripper_pose(1.)
+    X_WG_goal = X_WG_previous if continue_pose_during_settle else desired_gripper_pose(1.)
     final_position_error = np.linalg.norm(X_WG_goal.translation() - X_WG_final.translation())
     final_orientation_error = np.linalg.norm(rotation_error_world(X_WG_goal.rotation(), X_WG_final.rotation()))
     print('Final position error:', round(final_position_error, 4), 'm')
@@ -254,7 +255,7 @@ def command_cartesian_motion(simulator, station, station_context, plant, plant_c
 def execute_pour(simulator, station, station_context, plant, plant_context, meshcat, vessel_body, vessel_name,
                  *, record_pose=None, complete_tilt=False, fill_fraction=DEFAULT_FILL_FRACTION,
                  usable_capacity_ml=None, record_pour_end=None, record_motion_failure=None,
-                 record_pour_pose=None, observe_grasp=None, early_aim_offset_m=0.):
+                 record_pour_pose=None, observe_grasp=None, early_aim_offset_m=0., aim_taper_start_s=10.):
     """Run all pouring phases; return motion success as before, not transfer success."""
     vessel_spec = VESSELS[vessel_name]
     fluid = create_fluid_state(vessel_name, fill_fraction, capacity_ml=usable_capacity_ml)
@@ -281,11 +282,13 @@ def execute_pour(simulator, station, station_context, plant, plant_context, mesh
     print(f'Initial liquid volume: {fluid.initial_volume_ml:.2f} mL')
     print(f'Vessel capacity: {fluid.capacity_ml:.2f} mL')
 
-    def run_motion(pose_function, duration, phase_name, settle_duration=SETTLE_DURATION, stop_when_empty=False):
+    def run_motion(pose_function, duration, phase_name, settle_duration=SETTLE_DURATION, stop_when_empty=False,
+                   continue_pose_during_settle=False):
         ok = command_cartesian_motion(simulator, station, station_context, plant, plant_context,
             meshcat, vessel_body, vessel_name, X_GV, pose_function, duration, phase_name,
             fluid, settle_duration=settle_duration, stop_when_empty=stop_when_empty,
-            record_pose=record_pose, record_motion_failure=record_motion_failure)
+            record_pose=record_pose, record_motion_failure=record_motion_failure,
+            continue_pose_during_settle=continue_pose_during_settle)
         if not ok:
             print('\nPartial fluid results (motion aborted):')
             print_fluid_summary(fluid)
@@ -322,14 +325,17 @@ def execute_pour(simulator, station, station_context, plant, plant_context, mesh
             # fill has its own release dynamics, so use a fixed mouth offset.
             mouth = mouth_goal - np.array([.06 * smoothstep(s), 0., 0.])
             if calibrate and early_aim_offset_m:
-                mouth[:2] += early_aim_correction(s, mouth[:2], BEAKER_CENTER_XY, early_aim_offset_m)
+                mouth[:2] += early_aim_correction(s, mouth[:2], BEAKER_CENTER_XY, early_aim_offset_m,
+                                                  aim_taper_start_s)
             return vessel_pose_from_mouth(mouth, rotation, vessel_spec)
         # Aiming-only floor; actual release uses true fill, including zero.
         aiming_fill = max(fluid.fill_fraction, .02) if DYNAMIC_AIMING else fill_fraction
         return compute_aimed_vessel_pose(rotation, vessel_spec, mouth_z, aiming_fill)
     # Reduced-order emptying is independent of the SPH fill and free surface.
     if not run_motion(lambda s: tilt_pose(s, calibrate=True), tilt_duration, 'PHASE 8: Tilting vessel...',
-                      stop_when_empty=not complete_tilt):
+                      stop_when_empty=not complete_tilt,
+                      continue_pose_during_settle=bool(complete_tilt and early_aim_offset_m
+                                                       and aim_taper_start_s > 9.)):
         return False
 
     if record_pour_pose is not None:

@@ -80,7 +80,8 @@ class Settings:
     sph_start_time: str = "auto"
     geometry_set: str = "mixed"
     balanced_families: bool = False
-    early_aim_offset_mm: float = 0.
+    early_aim_offset_mm: float = 20.
+    aim_taper_start_s: float = 10.
 
     def __post_init__(self):
         if self.geometry_set not in ("mixed", "familiar", "held-out"):
@@ -91,6 +92,8 @@ class Settings:
             raise ValueError("Trials must be positive and the seed must be nonnegative")
         if not 0 < self.fixed_grasp_height < .16:
             raise ValueError("Fixed grasp height must be positive and below 0.16 m")
+        if self.aim_taper_start_s not in (9., 9.5, 10.):
+            raise ValueError("Unsupported taper start")
         if not isfinite(self.early_aim_offset_mm) or self.early_aim_offset_mm < 0:
             raise ValueError("Early aim offset must be finite and nonnegative")
         if not isfinite(self.particle_spacing) or self.particle_spacing <= 0:
@@ -245,7 +248,8 @@ def run_drake(trial, method, settings, profile, attempt):
     if method == "manual":
         args.extend(("--grasp-height", settings.fixed_grasp_height))
     if settings.early_aim_offset_mm:
-        args.extend(("--early-aim-offset-mm", settings.early_aim_offset_mm))
+        args.extend(("--early-aim-offset-mm", settings.early_aim_offset_mm,
+                     "--aim-taper-start-s", settings.aim_taper_start_s))
     run_logged("run_ml_sph_pour.py", args, attempt / "drake.log")
 
 
@@ -570,7 +574,7 @@ def benchmark(output, overrides=None, *, resume=False, drake_only=False, resume_
         state = read_json(manifest)
         if state["schema_version"] != SCHEMA_VERSION or state["shape_generator_commit"] != SHASHA_COMMIT:
             raise ValueError("Benchmark manifest version or pinned generator differs. Use a new output directory.")
-        settings = Settings(**state["settings"])
+        settings = Settings(**{"early_aim_offset_mm": 0., "aim_taper_start_s": 9., **state["settings"]})
         if ("sph_start_time" in overrides and not drake_only
                 and not any("sph_attempt" in result for trial in state["trials"] for result in trial["methods"].values())):
             settings = replace(settings, sph_start_time=overrides["sph_start_time"])

@@ -869,7 +869,8 @@ class HeadlessMeshcat:
         return "disabled"
 
 
-def main(argv=None, *, capture=None, source_xy=None, headless=False, early_aim_offset_m=0.):
+def main(argv=None, *, capture=None, source_xy=None, headless=False, early_aim_offset_m=0.,
+         aim_taper_start_s=10.):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--export-dir", type=Path, help="Export measured poses and matched SPH config")
     parser.add_argument("--export-partial", action="store_true",
@@ -1674,7 +1675,7 @@ def main(argv=None, *, capture=None, source_xy=None, headless=False, early_aim_o
                 observe_grasp=capture.observe_grasp if capture else None,
                 record_motion_failure=capture.record_motion_failure if capture else None,
                 complete_tilt=exporting,
-                early_aim_offset_m=early_aim_offset_m,
+                early_aim_offset_m=early_aim_offset_m, aim_taper_start_s=aim_taper_start_s,
                 fill_fraction=(capture.config.fill_fraction if capture and capture.initial_fill
                                else args.fill_fraction or DEFAULT_FILL_FRACTION),
                 usable_capacity_ml=(capture.initial_fill["usable_capacity_ml"]

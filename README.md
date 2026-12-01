@@ -182,12 +182,14 @@ The default `--early-aim-offset-mm 0` preserves the original station path.
 Use `--early-aim-offset-mm 20` on `run_ml_sph_pour.py` to nudge the commanded
 mouth toward the receiver during the early fluid release. The generated-vessel
 station uses a 10 s tilt. The nudge rises smoothly from 6.7 to 7.8 s, holds
-through 9.0 s, and tapers to zero at 10 s. The original hold and recovery
-targets and the simplified fluid and ballistic equations stay in use.
+through 10.0 s, and tapers to zero at 11.0 s during the fixed-angle hold.
+The simplified fluid and ballistic equations and the recovery path stay
+in use. Set `--aim-taper-start-s 9` to reproduce the earlier calibrated
+timing or `--aim-taper-start-s 9.5` for the intermediate test.
 
-For a new paired Drake-only screening run, `benchmark_grasp_transfer.py` accepts
-the same flag and applies it to both grasp methods. Store calibrated runs in
-new output directories so the previous benchmark remains available.
+New paired Drake screens default to the 20 mm correction with a 10.0 s taper
+start for both methods. Set `--early-aim-offset-mm 0` for the original path.
+Saved checkpoints retain their recorded settings.
 
 #### Escaped-particle retirement
 
