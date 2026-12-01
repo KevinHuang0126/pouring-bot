@@ -7,38 +7,48 @@ replays those poses with liquid particles to measure the fluid outcome.
 
 ## Final results
 
-Across **40 paired configurations**, ML passed **36/40 manipulations (90%)**
-and fixed height passed **26/40 (65%)**. Mean failure-adjusted pouring
-efficiency was **68.03% (n=36)** for ML and **51.06% (n=38)** for fixed height.
-The paired mean difference was **+11.68 percentage points** (35 pairs, 95%
-bootstrap CI **−3.84 to +27.71**). Among pours with a defined score, the method
-means were **76.53%** for ML and **80.84%** for fixed height. The final
-analysis reports all sample sizes, split results and the sensitivity analysis
-excluding the three calibration-development configurations.
+Each of 40 frozen vessel configurations was attempted with random forest (RF),
+behavior cloning (BC), and a fixed 90 mm grasp.
 
-[Final experiment and statistics](docs/FINAL_BENCHMARK.md) ·
+| Metric | RF | BC | Fixed height |
+|---|---:|---:|---:|
+| Manipulation success | 36/40 (90%) | 34/40 (85%) | 26/40 (65%) |
+| Failure-adjusted pouring efficiency | 68.03% (36) | 59.31% (34) | 51.06% (38) |
+| Conditional pouring efficiency | 76.53% (32) | 72.02% (28) | 80.84% (24) |
+| Pooled volumetric efficiency | 81.23% (34) | 81.17% (31) | 83.83% (25) |
+| SPH timeouts | 2 | 3 | 1 |
+| Zero-dispense completions | 2 | 3 | 1 |
+
+Parentheses in the efficiency rows give the number of attempts in the metric.
+RF achieved the highest manipulation success and failure-adjusted efficiency.
+All paired 95% intervals for failure-adjusted efficiency differences include
+zero.
+
+[Three-method experiment](docs/THREE_METHOD_BENCHMARK.md) ·
 [Data and figures](results/final_benchmark/README.md) ·
-[Simulation architecture](docs/SPH_SIMULATION.md)
+[Simulation architecture](docs/SPH_SIMULATION.md) ·
+[Behavior cloning](docs/BEHAVIOR_CLONING.md)
 
 ## How it works
 
-1. Generate a shared vessel geometry, fill and initial pose for each pair.
-2. Use the frozen original ML prediction of **grasp stability**, or grasp
-   at a fixed **90 mm**. Drake executes and checks grasp, lift, transport and pour.
+1. Generate a shared vessel geometry, fill and initial pose for each matched trial.
+2. RF ranks candidate grasp heights by predicted stability. BC classifies the
+   demonstrated grasp-height action from vessel features. The baseline selects
+   a fixed **90 mm**. Drake executes and checks grasp, lift, transport and pour.
 3. Export the measured pose of the source. Seed the hollow source vessel
    and replay the recorded motion in native SPH with a stationary receiver.
 4. Count received, confirmed spilled, remaining and unresolved liquid.
    Pouring efficiency is received divided by received plus confirmed spill.
 
 An initial simulation revealed that the early stream systematically undershot
-the receiver. Both methods use the final shared 20 mm receiver-directed
+the receiver. All three methods use the final shared 20 mm receiver-directed
 correction, removed smoothly over 10–11 s on the tilt clock. The simplified
 fluid model remains available, and the calibrated station path is selectable.
 SPH is a one-way replay. It does not feed fluid forces back into Drake.
 
 ## Install on Linux or WSL
 
-Check out `wyatt/pour-trajectory-calibration` and run from the repository root.
+Check out `wyatt/behavior-cloning-benchmark` and run from the repository root.
 Use a supported Linux Python 3.12–3.14 interpreter. The archived benchmark used
 Python 3.14. Setup requires GitHub and PyPI access. Drake fetches its packaged
 robot description dependencies on first use.
@@ -143,8 +153,42 @@ and `summary.json` provide paired comparisons and the calibration-exclusion
 analysis. The SPH limits are 295 s at 5 or 6 mm and 1,200 s below 5 mm.
 Wall-clock timeouts and exact numerical outputs can vary across hosts.
 
+## Run and resume behavior cloning
+
+The BC benchmark runs only BC. A single case uses `--trial 2` on both
+commands below and a dedicated output directory. The frozen policy selects
+the grasp and the shared calibrated controller executes it. For all 40
+configurations, omit the trial filter as shown.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+ref=results/final_benchmark
+bc=sph_pouring_trial/bc_reproduction
+.venv/bin/python -u benchmark_behavior_cloning.py --reference "$ref" --output "$bc" --drake-only
+.venv/bin/python -u benchmark_behavior_cloning.py --reference "$ref" --output "$bc" --resume --sph
+```
+
+For interrupted Drake, rerun its command with `--resume`. Use the same SPH
+command to continue SPH. Follow progress in the terminal or inspect
+`$bc/trials.json`. The [BC guide](docs/BEHAVIOR_CLONING.md#replay-and-compare)
+includes replay commands for an arbitrary regenerated case. For the published
+BC Trial 2, use `case=results/final_benchmark/behavior_cloning/trial_002`
+and a distinct output directory in the [30 FPS Meshcat example](#replay-one-published-simulation).
+
+## Regenerate published analysis and figures
+
+These commands read the curated data and do not run Drake or SPH.
+
+```bash
+ref=results/final_benchmark
+report=$(mktemp -d)
+.venv/bin/python report_behavior_cloning.py --reference "$ref" \
+  --bc "$ref/behavior_cloning" --output "$report/three_method_summary.json"
+cmp "$report/three_method_summary.json" "$ref/three_method/three_method_summary.json"
+.venv/bin/python "$ref/three_method/plot_results.py"
+```
+
 ## Additional tools and contributors
-\n- [Kevin’s BC benchmark and policy provenance](docs/BEHAVIOR_CLONING.md)
 
 - [SPH simulation and final calibration](docs/SPH_SIMULATION.md)
 - [Native viscosity convergence](docs/VISCOSITY_COMPONENT_CONVERGENCE.md)
@@ -155,5 +199,5 @@ Wall-clock timeouts and exact numerical outputs can vary across hosts.
 | Contributor | Contributions |
 |---|---|
 | Shasha | Starter scene, workspace and manipulation controls, vessel generation and grasp learning |
-| Kevin | Repository organization and collaboration, initial ML optimization experiments |
+| Kevin | Repository organization and collaboration, behavior cloning and initial ML optimization experiments |
 | Wyatt | Fluid and physics modeling, SPH integration, benchmark and trajectory calibration |

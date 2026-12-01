@@ -1,0 +1,17 @@
+{
+  "family": "cylinder",
+  "height_m": 0.14321385478724563,
+  "mass_kg": 0.053221613793121084,
+  "normalized_height_radius_m": [
+    [
+      0.0,
+      0.0264325
+    ],
+    [
+      1.0,
+      0.0264325
+    ]
+  ],
+  "radius_scale": 1.0026929746316908,
+  "position_index": 1
+}

@@ -1,0 +1,156 @@
+{
+  "vessel_name": "generated_a6846aef19bd",
+  "geometry_id": "a6846aef19bd",
+  "family": "double_bulge",
+  "height_m": 0.1574069010001747,
+  "mass_kg": 0.05146366932793881,
+  "com_height_m": 0.08045700462587481,
+  "normalized_height_radius_m": [
+    [
+      0.0,
+      0.0208889
+    ],
+    [
+      0.164375,
+      0.0286635
+    ],
+    [
+      0.348604,
+      0.0286635
+    ],
+    [
+      0.497604,
+      0.0206577
+    ],
+    [
+      0.572038,
+      0.0206577
+    ],
+    [
+      0.832099,
+      0.030083
+    ],
+    [
+      1.0,
+      0.0266523
+    ]
+  ],
+  "outer_height_radius_m": [
+    [
+      0.0,
+      0.0208889
+    ],
+    [
+      0.025873759351903718,
+      0.0286635
+    ],
+    [
+      0.054872675316264906,
+      0.0286635
+    ],
+    [
+      0.07832630356529094,
+      0.0206577
+    ],
+    [
+      0.09004272883433795,
+      0.0206577
+    ],
+    [
+      0.13097812491534438,
+      0.030083
+    ],
+    [
+      0.1574069010001747,
+      0.0266523
+    ]
+  ],
+  "inner_height_radius_m": [
+    [
+      0.004,
+      0.019090828161154975
+    ],
+    [
+      0.025873759351903718,
+      0.025663500000000002
+    ],
+    [
+      0.054872675316264906,
+      0.025663500000000002
+    ],
+    [
+      0.07832630356529094,
+      0.017657700000000002
+    ],
+    [
+      0.09004272883433795,
+      0.017657700000000002
+    ],
+    [
+      0.13097812491534438,
+      0.027083
+    ],
+    [
+      0.1574069010001747,
+      0.0236523
+    ]
+  ],
+  "radial_wall_thickness_m": 0.003,
+  "floor_thickness_m": 0.004,
+  "shasha_commit": "2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3",
+  "grasp_mode": "bc",
+  "radius_scale": 1.022113430897971,
+  "position_index": 1,
+  "grasp_height_m": 0.09444414060010482,
+  "integration_base_commit": "7895bfd654ac032e7b1dd44d400d700289473491",
+  "particle_spacing_m": 0.0035,
+  "particle_spacing_fallback_reason": null,
+  "early_aim_offset_mm": 20.0,
+  "aim_taper_start_s": 10.0,
+  "source_frame": "Drake body frame at outer bottom center, local +Z toward rim",
+  "pose_convention": "X_WB, world XYZ meters and wxyz quaternion",
+  "initial_source_xyz_m": [
+    0.498,
+    -0.057,
+    0.21999019
+  ],
+  "initial_source_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_origin": [
+    0.72,
+    0.14,
+    0.2
+  ],
+  "receiver_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_cup": [
+    0.037,
+    0.003,
+    0.09,
+    0.004
+  ],
+  "initial_fill": {
+    "usable_capacity_ml": 259.17813618065935,
+    "requested_fill_fraction": 0.5430391866053681,
+    "target_volume_ml": 140.74388425744058,
+    "initialized_particle_count": 3283,
+    "estimated_initialized_volume_ml": 140.75862500000002,
+    "estimated_realized_fill_fraction": 0.5430960615515987,
+    "volume_error_ml": 0.014740742559443904,
+    "target_surface_height_m": 0.09009108909257417,
+    "highest_particle_center_m": 0.12475,
+    "minimum_wall_clearance_m": 0.002625,
+    "nominal_particle_volume_ml": 0.042875
+  },
+  "recording_start": "before approach",
+  "drake_start_time_s": 0.0,
+  "csv_time_origin_s": 0.0
+}

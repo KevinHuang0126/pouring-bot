@@ -4,7 +4,7 @@ The pipeline separates robot manipulation from fluid scoring.
 
 ```mermaid
 flowchart LR
-    A[Paired vessel configuration] --> B[Frozen ML choice or 90 mm grasp]
+    A[Paired vessel configuration] --> B[RF, BC or 90 mm grasp]
     B --> C[Drake station and manipulation checks]
     C --> D[Measured source poses]
     A --> E[Hollow meshes and initial fill]
@@ -15,9 +15,13 @@ flowchart LR
 
 ## Geometry and grasp selection
 
+[Behavior cloning](BEHAVIOR_CLONING.md) chooses one of the same five height
+fractions from vessel features. All three methods share the Drake controller
+and SPH evaluation.
+
 The generator samples height (0.14–0.16 m), mass (0.05–0.07 kg), a normalized
 height–radius profile and radius scale, two initial horizontal positions, and a
-25–65% target fill fraction. A trial shares those values between the two
+25–65% target fill fraction. A trial shares those values across the three
 methods. The saved configuration includes all knots, dimensions, seeds, split
 and geometry hashes. Drake uses the generated SDF and its rigid collision
 proxies. The SPH adapter uses the same outer profile, constructs inner rings

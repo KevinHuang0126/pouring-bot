@@ -1,0 +1,104 @@
+{
+  "bc_policy": {
+    "source_commit": "5e1fd34c147200472f48c0358c4852b6b4245afb",
+    "training_dataset": "grasp_dataset/shape_families/diverse_n10_p1_20261122_103654_seed84210",
+    "seed": 4210,
+    "demonstrations": 203,
+    "training_scenarios": 86,
+    "training_families": [
+      "conical",
+      "cylinder",
+      "flared_rim",
+      "funnel",
+      "goblet",
+      "inverted_taper",
+      "round_bottom",
+      "shouldered",
+      "waisted_bottle"
+    ],
+    "features": [
+      "height_m",
+      "mass_kg",
+      "com_fraction",
+      "max_diameter_m",
+      "radius_at_00",
+      "radius_at_20",
+      "radius_at_40",
+      "radius_at_60",
+      "radius_at_80",
+      "radius_at_100"
+    ],
+    "classes": [
+      "0.33",
+      "0.47",
+      "0.60",
+      "0.73",
+      "0.80"
+    ],
+    "checkpoint_sha256": "06b6a423c4581eec7bcb05b143beeebc82fd0f6b9f7ce04101cba415cde75e55"
+  },
+  "progress": {
+    "complete": 40
+  },
+  "configurations": 40,
+  "manipulation_scored": 40,
+  "manipulation_success": 34,
+  "manipulation_failures": 6,
+  "manipulation_success_rate": 0.85,
+  "sph_completed": 31,
+  "sph_timeouts": 3,
+  "sph_numerical_failures": 0,
+  "software_errors": 0,
+  "bc_inference_errors": 0,
+  "drake_software_errors": 0,
+  "sph_software_errors": 0,
+  "zero_dispense": 3,
+  "pooled_volumetric_efficiency": {
+    "trials": 31,
+    "received_volume_ml": 1645.844,
+    "spilled_volume_ml": 381.77200000000005,
+    "percent": 81.1713855088932
+  },
+  "overall_efficiency_percent": {
+    "n": 34,
+    "mean": 59.31247109712089,
+    "median": 65.9816925785563,
+    "population_stddev": 38.58058283159997
+  },
+  "pouring_efficiency_percent": {
+    "n": 28,
+    "mean": 72.02228633221823,
+    "median": 89.95311705838022,
+    "population_stddev": 29.86682821693218
+  },
+  "received_volume_ml": {
+    "n": 31,
+    "mean": 53.091741935483874,
+    "median": 54.144,
+    "population_stddev": 38.91243516556177
+  },
+  "spilled_volume_ml": {
+    "n": 31,
+    "mean": 12.315225806451615,
+    "median": 6.696,
+    "population_stddev": 12.278456892406671
+  },
+  "source_volume_ml": {
+    "n": 31,
+    "mean": 31.443677419354838,
+    "median": 15.36,
+    "population_stddev": 30.03210543722694
+  },
+  "dispensed_volume_ml": {
+    "n": 31,
+    "mean": 65.40696774193549,
+    "median": 62.375000000000014,
+    "population_stddev": 38.64068558254734
+  },
+  "transfer_percent_of_initial": {
+    "n": 31,
+    "mean": 53.56326771563446,
+    "median": 72.36981934112646,
+    "population_stddev": 34.22209808667533
+  }
+}

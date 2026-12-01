@@ -1,5 +1,10 @@
 # Final calibrated benchmark data
 
+The publication includes **120 outcomes** from 40 matched configurations.
+This directory holds the calibrated RF/fixed-height reference. The
+[BC data](behavior_cloning/README.md) and [three-method comparison and figures](three_method/README.md)
+complete the dataset. See the [experiment](../../docs/THREE_METHOD_BENCHMARK.md).
+
 This directory contains the final 40 paired vessel configurations and 80
 Drake attempts. Each pair compares the upstream frozen ML grasp choice against
 a fixed 90 mm grasp, using the same calibrated pouring path. Start with the

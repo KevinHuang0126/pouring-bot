@@ -1,0 +1,144 @@
+{
+  "vessel_name": "generated_12a1cd904d60",
+  "geometry_id": "12a1cd904d60",
+  "family": "collared",
+  "height_m": 0.15765929841012352,
+  "mass_kg": 0.06404480487181613,
+  "com_height_m": 0.07816272282073654,
+  "normalized_height_radius_m": [
+    [
+      0.0,
+      0.0229921
+    ],
+    [
+      0.401557,
+      0.0229921
+    ],
+    [
+      0.426557,
+      0.0310755
+    ],
+    [
+      0.654727,
+      0.0310755
+    ],
+    [
+      0.695955,
+      0.0214189
+    ],
+    [
+      1.0,
+      0.0214189
+    ]
+  ],
+  "outer_height_radius_m": [
+    [
+      0.0,
+      0.0229921
+    ],
+    [
+      0.06330919489167397,
+      0.0229921
+    ],
+    [
+      0.06725067735192707,
+      0.0310755
+    ],
+    [
+      0.10322379947016494,
+      0.0310755
+    ],
+    [
+      0.10972377702501751,
+      0.0214189
+    ],
+    [
+      0.15765929841012352,
+      0.0214189
+    ]
+  ],
+  "inner_height_radius_m": [
+    [
+      0.004,
+      0.019992100000000002
+    ],
+    [
+      0.06330919489167397,
+      0.019992100000000002
+    ],
+    [
+      0.06725067735192707,
+      0.0280755
+    ],
+    [
+      0.10322379947016494,
+      0.0280755
+    ],
+    [
+      0.10972377702501751,
+      0.018418900000000002
+    ],
+    [
+      0.15765929841012352,
+      0.018418900000000002
+    ]
+  ],
+  "radial_wall_thickness_m": 0.003,
+  "floor_thickness_m": 0.004,
+  "shasha_commit": "2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3",
+  "grasp_mode": "bc",
+  "radius_scale": 1.0012835972675431,
+  "position_index": 1,
+  "grasp_height_m": 0.09459557904607412,
+  "integration_base_commit": "7895bfd654ac032e7b1dd44d400d700289473491",
+  "particle_spacing_m": 0.0035,
+  "particle_spacing_fallback_reason": null,
+  "early_aim_offset_mm": 20.0,
+  "aim_taper_start_s": 10.0,
+  "source_frame": "Drake body frame at outer bottom center, local +Z toward rim",
+  "pose_convention": "X_WB, world XYZ meters and wxyz quaternion",
+  "initial_source_xyz_m": [
+    0.498,
+    -0.057,
+    0.21999019
+  ],
+  "initial_source_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_origin": [
+    0.72,
+    0.14,
+    0.2
+  ],
+  "receiver_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_cup": [
+    0.037,
+    0.003,
+    0.09,
+    0.004
+  ],
+  "initial_fill": {
+    "usable_capacity_ml": 232.39103825969886,
+    "requested_fill_fraction": 0.5107952985391597,
+    "target_volume_ml": 118.70424976568816,
+    "initialized_particle_count": 2769,
+    "estimated_initialized_volume_ml": 118.72087500000002,
+    "estimated_realized_fill_fraction": 0.5108668384506656,
+    "volume_error_ml": 0.01662523431185533,
+    "target_surface_height_m": 0.08233473516913453,
+    "highest_particle_center_m": 0.09675,
+    "minimum_wall_clearance_m": 0.002625,
+    "nominal_particle_volume_ml": 0.042875
+  },
+  "recording_start": "before approach",
+  "drake_start_time_s": 0.0,
+  "csv_time_origin_s": 0.0
+}

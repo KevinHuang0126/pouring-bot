@@ -1,4 +1,7 @@
-# Final calibrated benchmark
+# Calibrated RF and fixed-height benchmark
+
+See the [final three-method benchmark](THREE_METHOD_BENCHMARK.md) for the
+matched behavior-cloning results and combined analysis.
 
 ML grasp selection improved manipulation success from **65% to 90%**. Mean
 failure-adjusted pouring efficiency was **68.03% with ML** and **51.06% with

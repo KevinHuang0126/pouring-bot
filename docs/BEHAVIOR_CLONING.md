@@ -11,16 +11,30 @@ illustrations of these fits.
 There was no serialized trained estimator on the source branch. The checked-in
 [portable checkpoint](../models/behavior_cloning/kevin_logistic.json) is a
 one-time fit of the upstream StandardScaler and LogisticRegression
-(max_iter=1000, seed 4210, scikit-learn 1.9.1) to all 203 original successful
-(height, cup-position) demonstrations from 86 scenarios. Each successful
-action contributes a training row. The loss is discrete cross-entropy.
+(LBFGS, L2 with C=1, intercept, tolerance 0.0001, max_iter=1000,
+seed 4210, scikit-learn 1.9.1) to all 203 original successful
+demonstrations across 86 geometry–position scenarios. The extraction drops
+simulation errors, timeouts, missing summaries and missing upright metrics,
+then uses successful stable actions as expert labels. Each successful
+candidate contributes one row. The loss is multinomial cross-entropy.
 The optional [export script](../scripts/freeze_bc_policy.py) checks the
 reconstructed expert table against the archived table and verifies the
 exported argmax against sklearn. No benchmark configuration or outcome is
 used to fit a scaler or weights. The checkpoint SHA-256 is
 `06b6a423c4581eec7bcb05b143beeebc82fd0f6b9f7ce04101cba415cde75e55`.
 The fit uses the original expert corpus
-and is distinct from Kevin's fold-specific estimators.
+and is distinct from Kevin's fold-specific estimators. See the
+[archived training and evaluation code](../vendor/kevin/README.md).
+The random forest evaluates candidate success separately. BC learns the
+distribution of successful actions across its five classes.
+
+Inference loads the JSON checkpoint by default. To reproduce the checkpoint
+from the pinned upstream corpus in an installed environment, run:
+
+```bash
+git fetch origin kevin/behavior-cloning
+.venv/bin/python scripts/freeze_bc_policy.py --repository . --output /tmp/kevin_logistic.json
+```
 
 The observation is height, mass, center-of-mass fraction, maximum diameter and
 smooth profile radii at 0%, 20%, 40%, 60%, 80% and 100% of height. Features use
@@ -65,8 +79,8 @@ archive or the published directory can serve as the reference.
 
 ```bash
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-ref=/home/wyatt/pouring-bot/sph_pouring_trial/grasp_transfer_40_calibrated_final
-out=/home/wyatt/pouring-bot/sph_pouring_trial/grasp_transfer_40_bc_final
+ref=results/final_benchmark
+out=sph_pouring_trial/bc_reproduction
 python=.venv/bin/python
 "$python" -u benchmark_behavior_cloning.py --reference "$ref" --output "$out" --drake-only
 "$python" -u benchmark_behavior_cloning.py --reference "$ref" --output "$out" --resume --sph

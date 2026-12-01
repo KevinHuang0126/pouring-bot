@@ -1,0 +1,75 @@
+{
+  "archived_manifests_sha256": {
+    "rf_fixed": "2394fe798154cb5faf03a8245e2b0ae099fe201b54301bd402986d1004c08ae2",
+    "bc": "a5d3818f2d20f6230213c4e1f26d3fcd0dcb8969a6a3b280bc9ef5a806ba2317",
+    "three_method_summary": "550360cd58119e700db2d04eafd96d02e3505fa35cddc40edb69a157598e85ac"
+  },
+  "portable_manifests": [
+    "../trials.json",
+    "../behavior_cloning/trials.json"
+  ],
+  "checkpoint_sha256": "06b6a423c4581eec7bcb05b143beeebc82fd0f6b9f7ce04101cba415cde75e55",
+  "bootstrap_seed": 84213,
+  "bootstrap_draws": 10000,
+  "attempts_by_spacing_m": {
+    "ml": {
+      "0.006": 22,
+      "0.005": 9,
+      "0.004": 4,
+      "0.0035": 1
+    },
+    "bc": {
+      "0.006": 22,
+      "0.005": 7,
+      "0.004": 4,
+      "0.0035": 1
+    },
+    "manual": {
+      "0.006": 15,
+      "0.004": 3,
+      "0.005": 7,
+      "0.0035": 1
+    }
+  },
+  "timeouts": {
+    "ml": [
+      {
+        "trial": 13,
+        "particle_spacing_m": 0.005,
+        "timeout_s": 295
+      },
+      {
+        "trial": 14,
+        "particle_spacing_m": 0.005,
+        "timeout_s": 295
+      }
+    ],
+    "bc": [
+      {
+        "trial": 14,
+        "particle_spacing_m": 0.005,
+        "timeout_s": 295
+      },
+      {
+        "trial": 18,
+        "particle_spacing_m": 0.005,
+        "timeout_s": 295
+      },
+      {
+        "trial": 39,
+        "particle_spacing_m": 0.0035,
+        "timeout_s": 1200
+      }
+    ],
+    "manual": [
+      {
+        "trial": 14,
+        "particle_spacing_m": 0.005,
+        "timeout_s": 295
+      }
+    ]
+  },
+  "verified_sph_reports": 90,
+  "completed_reports_with_unresolved_volume": 0,
+  "verified_method_outcomes": 120
+}
