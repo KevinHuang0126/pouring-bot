@@ -1,0 +1,318 @@
+--- a/SPlisHSPlasH/Viscosity/Viscosity_Weiler2018.cpp
++++ b/SPlisHSPlasH/Viscosity/Viscosity_Weiler2018.cpp
+@@ -1,4 +1,8 @@
+ #include "Viscosity_Weiler2018.h"
++#include <algorithm>
++#include <limits>
++#include <numeric>
++#include <stdexcept>
+ #include "SPlisHSPlasH/TimeManager.h"
+ #include "Utilities/Timing.h"
+ #include "Utilities/Counting.h"
+@@ -68,9 +72,19 @@
+ 
+ 	MAX_ERROR = createNumericParameter("viscoMaxError", "Max. visco error", &m_maxError);
+ 	setGroup(MAX_ERROR, "Fluid Model|Viscosity");
+-	setDescription(MAX_ERROR, "Max. error of the viscosity solver.");
++	setDescription(MAX_ERROR, "Relative reduction of the initial residual in each viscosity component.");
+ 	rparam = static_cast<RealParameter*>(getParameter(MAX_ERROR));
+ 	rparam->setMinValue(static_cast<Real>(1e-6));
++
++	for (const int id : {
++		createNumericParameter("viscoResidualRms", "True residual RMS (m/s)", &m_residualRms),
++		createNumericParameter("viscoResidualPeak", "Peak true particle residual (m/s)", &m_residualPeak),
++		createNumericParameter("viscoResidualRatio", "Largest true residual / target", &m_residualRatio),
++		createNumericParameter("viscoUnconvergedComponents", "Components above residual target", &m_unconvergedComponents)})
++	{
++		setGroup(id, "Fluid Model|Viscosity");
++		getParameter(id)->setReadOnly(true);
++	}
+ }
+ 
+ #ifdef USE_AVX
+@@ -888,41 +902,243 @@
+ #endif
+ 
+ 
++namespace
++{
++	struct ComponentCG
++	{
++		double initialSq = 0., rhsSq = 0., residualSq = 0., peak = 0.;
++		double initialPeak = 0., rhsPeak = 0., targetSq = 0., targetPeak = 0.;
++		double rz = 0., curvature = 0., alpha = 0., beta = 0.;
++		unsigned int updates = 0;
++		bool active = false;
++		bool broken = false;
++	};
++
++	// Boundary velocities are prescribed. Only same-phase fluid neighbors
++	// couple unknowns in the viscosity matrix.
++	std::vector<unsigned int> viscosityComponents(Simulation &sim, unsigned int phase, unsigned int n)
++	{
++		std::vector<unsigned int> parent(n), size(n, 1);
++		std::iota(parent.begin(), parent.end(), 0);
++		const auto root = [&parent](unsigned int i) {
++			while (parent[i] != i)
++			{
++				parent[i] = parent[parent[i]];
++				i = parent[i];
++			}
++			return i;
++		};
++		for (unsigned int i = 0; i < n; ++i)
++		{
++			const auto count = sim.numberOfNeighbors(phase, phase, i);
++			if (count == 0)
++				continue;
++			const auto *neighbors = sim.getNeighborList(phase, phase, i);
++			for (unsigned int k = 0; k < count; ++k)
++			{
++				unsigned int a = root(i), b = root(neighbors[k]);
++				if (a == b)
++					continue;
++				if (size[a] < size[b])
++					std::swap(a, b);
++				parent[b] = a;
++				size[a] += size[b];
++			}
++		}
++		std::vector<unsigned int> component(n);
++		for (unsigned int i = 0; i < n; ++i)
++			component[i] = root(i);
++		return component;
++	}
++}
++
+ void Viscosity_Weiler2018::step()
+ {
+-	const int numParticles = (int) m_model->numActiveParticles();
+-	// prevent solver from running with a zero-length vector
+-	if (numParticles == 0)
++	const unsigned int n = m_model->numActiveParticles();
++	m_iterations = m_unconvergedComponents = 0;
++	m_residualRms = m_residualPeak = m_residualRatio = 0;
++	if (n == 0)
+ 		return;
+-	const Real density0 = m_model->getDensity0();
+-	const Real h = TimeManager::getCurrent()->getTimeStepSize();
+-
+-	//////////////////////////////////////////////////////////////////////////
+-	// Init linear system solver and preconditioner
+-	//////////////////////////////////////////////////////////////////////////
+-	MatrixReplacement A(3*m_model->numActiveParticles(), matrixVecProd, (void*) this);
+-	m_solver.preconditioner().init(m_model->numActiveParticles(), diagonalMatrixElement, (void*)this);
+-
+-	m_solver.setTolerance(m_maxError);
+-	m_solver.setMaxIterations(m_maxIter);
+-	m_solver.compute(A);
+-
+-	VectorXr b(3*numParticles);
+-	VectorXr x(3*numParticles);
+-	VectorXr g(3*numParticles);
+-
+-    computeRHS(b, g);
+-
+-    //////////////////////////////////////////////////////////////////////////
+-	// Solve linear system 
+-	//////////////////////////////////////////////////////////////////////////
++
++	Simulation &sim = *Simulation::getCurrent();
++	const auto component = viscosityComponents(sim, m_model->getPointSetIndex(), n);
++	std::vector<ComponentCG> stats(n);
++	// The same-phase off-diagonal entries are symmetric in the mass
++	// inner product. Normalize the weights to a typical particle mass.
++	std::vector<double> mass(n);
++	for (unsigned int i = 0; i < n; ++i)
++		mass[i] = static_cast<double>(m_model->getMass(i)) / m_model->getMass(0);
++
++	MatrixReplacement A(3*n, matrixVecProd, (void*) this);
++	auto &preconditioner = m_solver.preconditioner();
++	preconditioner.init(n, diagonalMatrixElement, (void*) this);
++	preconditioner.compute(A);
++
++	VectorXr b(3*n), x(3*n), residual(3*n), direction(3*n), product(3*n), z(3*n);
++	computeRHS(b, x);
++	const auto trueResidual = [&]() {
++		matrixVecProd(x.data(), product.data(), this);
++		residual = b - product;
++	};
++	const auto residualNorms = [&]() {
++		for (auto &c : stats)
++			c.residualSq = c.peak = 0.;
++		for (unsigned int i = 0; i < n; ++i)
++		{
++			auto &c = stats[component[i]];
++			const double sq = residual.segment<3>(3*i).cast<double>().squaredNorm();
++			c.residualSq += mass[i] * sq;
++			c.peak = std::max(c.peak, std::sqrt(sq));
++		}
++	};
++
+ 	START_TIMING("CG solve");
+-	x = m_solver.solveWithGuess(b, g);
+-	m_iterations = (int)m_solver.iterations();
++	trueResidual();
++	residualNorms();
++	for (unsigned int i = 0; i < n; ++i)
++	{
++		auto &c = stats[component[i]];
++		const double sq = b.segment<3>(3*i).cast<double>().squaredNorm();
++		c.rhsSq += mass[i] * sq;
++		c.rhsPeak = std::max(c.rhsPeak, std::sqrt(sq));
++	}
++	const double eps = 8. * std::numeric_limits<Real>::epsilon();
++	for (auto &c : stats)
++	{
++		c.initialSq = c.residualSq;
++		c.initialPeak = c.peak;
++		const double target = std::max(m_maxError * std::sqrt(c.initialSq),
++			eps * (std::sqrt(c.rhsSq) + std::sqrt(c.initialSq)));
++		c.targetSq = target * target;
++		c.targetPeak = std::max(m_maxError * c.initialPeak, eps * (c.rhsPeak + c.initialPeak));
++	}
++	const auto withinTarget = [](const ComponentCG &c) {
++		return c.residualSq <= c.targetSq && c.peak <= c.targetPeak;
++	};
++
++	// Batched independent PCG: matrix products share a traversal, but each
++	// block has its own coefficients, residual targets and iteration cap.
++	while (true)
++	{
++		bool any = false;
++		for (auto &c : stats)
++		{
++			c.active = !withinTarget(c) && !c.broken && c.updates < m_maxIter;
++			any |= c.active;
++			c.rz = 0.;
++		}
++		if (!any)
++			break;
++
++		z = preconditioner.solve(residual);
++		for (unsigned int i = 0; i < n; ++i)
++		{
++			auto &c = stats[component[i]];
++			auto d = direction.segment<3>(3*i);
++			if (c.active)
++			{
++				d = z.segment<3>(3*i);
++				c.rz += mass[i] * residual.segment<3>(3*i).cast<double>().dot(d.cast<double>());
++			}
++			else
++				d.setZero();
++		}
++
++		while (any)
++		{
++			matrixVecProd(direction.data(), product.data(), this);
++			for (auto &c : stats)
++				c.curvature = 0.;
++			for (unsigned int i = 0; i < n; ++i)
++			{
++				auto &c = stats[component[i]];
++				if (c.active)
++					c.curvature += mass[i] * direction.segment<3>(3*i).cast<double>().dot(
++						product.segment<3>(3*i).cast<double>());
++			}
++			for (auto &c : stats)
++			{
++				if (!c.active)
++					continue;
++				if (!(c.curvature > 0. && c.rz > 0.) || !std::isfinite(c.curvature) || !std::isfinite(c.rz))
++				{
++					c.active = false;
++					c.broken = true;
++					continue;
++				}
++				c.alpha = c.rz / c.curvature;
++				++c.updates;
++			}
++			for (unsigned int i = 0; i < n; ++i)
++			{
++				const auto &c = stats[component[i]];
++				if (c.active)
++				{
++					x.segment<3>(3*i) += static_cast<Real>(c.alpha) * direction.segment<3>(3*i);
++					residual.segment<3>(3*i) -= static_cast<Real>(c.alpha) * product.segment<3>(3*i);
++				}
++			}
++			residualNorms();
++			any = false;
++			for (auto &c : stats)
++			{
++				c.active = c.active && !withinTarget(c) && c.updates < m_maxIter;
++				any |= c.active;
++				c.curvature = 0.;
++			}
++			if (!any)
++				break;
++			z = preconditioner.solve(residual);
++			for (unsigned int i = 0; i < n; ++i)
++			{
++				auto &c = stats[component[i]];
++				if (c.active)
++					c.curvature += mass[i] * residual.segment<3>(3*i).cast<double>().dot(
++						z.segment<3>(3*i).cast<double>());
++			}
++			for (auto &c : stats)
++			{
++				if (c.active)
++				{
++					c.beta = c.curvature / c.rz;
++					c.rz = c.curvature;
++				}
++			}
++			for (unsigned int i = 0; i < n; ++i)
++			{
++				const auto &c = stats[component[i]];
++				auto d = direction.segment<3>(3*i);
++				if (c.active)
++					d = z.segment<3>(3*i) + static_cast<Real>(c.beta) * d;
++				else
++					d.setZero();
++			}
++		}
++		// A recursive CG residual can drift in single precision. Verify the
++		// solution and restart only blocks that still miss either target.
++		trueResidual();
++		residualNorms();
++	}
++
++	double residualSq = 0., weightSum = 0.;
++	for (const double weight : mass)
++		weightSum += weight;
++	for (const auto &c : stats)
++	{
++		residualSq += c.residualSq;
++		m_residualPeak = std::max(m_residualPeak, static_cast<Real>(c.peak));
++		const double ratio = std::max(c.targetSq > 0. ? std::sqrt(c.residualSq / c.targetSq) : 0.,
++			c.targetPeak > 0. ? c.peak / c.targetPeak : 0.);
++		m_residualRatio = std::max(m_residualRatio, static_cast<Real>(ratio));
++		m_unconvergedComponents += !withinTarget(c);
++		m_iterations = std::max(m_iterations, c.updates);
++	}
++	m_residualRms = static_cast<Real>(std::sqrt(residualSq / weightSum));
++	if (!x.allFinite() || !residual.allFinite())
++		throw std::runtime_error("Nonfinite implicit viscosity solution");
+ 	STOP_TIMING_AVG;
+ 	INCREASE_COUNTER("Visco iterations", static_cast<Real>(m_iterations));
+-
+-    applyForces(x);
++	applyForces(x);
+ }
+ 
+ void Viscosity_Weiler2018::applyForces(const VectorXr &x) 
+--- a/SPlisHSPlasH/Viscosity/Viscosity_Weiler2018.h
++++ b/SPlisHSPlasH/Viscosity/Viscosity_Weiler2018.h
+@@ -24,6 +24,10 @@
+ 		unsigned int m_maxIter;
+ 		Real m_maxError;
+ 		unsigned int m_iterations;
++		Real m_residualRms = 0;
++		Real m_residualPeak = 0;
++		Real m_residualRatio = 0;
++		unsigned int m_unconvergedComponents = 0;
+ 		std::vector<Vector3r> m_vDiff;
+ 		Real m_tangentialDistanceFactor;
+ 

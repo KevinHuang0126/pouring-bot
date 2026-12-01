@@ -1,6 +1,8 @@
 """Replay a recorded SPH scene in isolation and trace rim exits by persistent ID."""
 
 import argparse
+from contextlib import ExitStack
+import csv
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -14,6 +16,61 @@ from diagnose_sph_exits import rim_crossings, shell_distance, speed_stats, vecto
 from evaluate_sph_spill import classify
 from prepare_sph_pouring import PouringConfig, cylindrical_profile, initial_profile_fill, write_particle_samples
 from sph_drake_replay import DrakeReplay, EscapeRetirement, replay_scene
+
+
+def viscosity_parameters(viscosity):
+    names = ("viscoResidualRms", "viscoResidualPeak", "viscoResidualRatio",
+             "viscoUnconvergedComponents")
+    parameters = {viscosity.getName(i): i for i in range(viscosity.numParameters())}
+    try:
+        return [parameters[name] for name in names]
+    except KeyError as exc:
+        raise RuntimeError("Native binding lacks component viscosity diagnostics") from exc
+
+
+class SolverAudit:
+    def __init__(self, steps, densities, capture):
+        self.steps = csv.writer(steps)
+        self.densities = csv.writer(densities)
+        self.capture = capture
+        self.parameters = None
+        self.next_sample = 0.
+        self.steps.writerow(("start_s", "end_s", "h_s", "next_h_before_retirement_s",
+                             "active_particles", "density_iterations", "viscosity_iterations",
+                             "viscosity_rms_m_s", "viscosity_peak_m_s", "viscosity_target_ratio",
+                             "unconverged_components"))
+        self.densities.writerow(("solver_s", "drake_s", "region", "particle_count",
+                                 "median_signed_error", "p95_compression", "max_compression"))
+
+    def __call__(self, simulation, start, end, h, source_time, stationary):
+        model = simulation.getFluidModel(0)
+        viscosity = model.getViscosityBase()
+        if self.parameters is None:
+            self.parameters = viscosity_parameters(viscosity)
+        rms, peak, ratio, failed = self.parameters
+        count = model.numActiveParticles()
+        self.steps.writerow((start, end, h, sph.TimeManager.getCurrent().getTimeStepSize(),
+                             count, simulation.getTimeStep().getNumIterations(),
+                             viscosity.getValueUInt(viscosity.ITERATIONS),
+                             viscosity.getValueFloat(rms), viscosity.getValueFloat(peak),
+                             viscosity.getValueFloat(ratio), viscosity.getValueUInt(failed)))
+        if start >= self.next_sample and count:
+            self.next_sample = start + .1
+            position = np.asarray(model.getFieldBuffer("position"))[:count]
+            density = np.asarray(model.getFieldBuffer("density"))[:count]
+            error = density / model.getDensity0() - 1
+            above = position[:, 2] >= 0
+            neighbors = np.fromiter((simulation.numberOfNeighbors(0, 0, i) for i in range(count)),
+                                    dtype=int, count=count)
+            for name, mask in (("above_dense_support", above & (neighbors >= 20)),
+                               ("above_sparse_support", above & (neighbors < 20)),
+                               ("below_zero", ~above)):
+                values = error[mask]
+                if values.size:
+                    self.densities.writerow((end, source_time + self.capture.replay.input_time_origin_s,
+                                             name, len(values), np.median(values),
+                                             max(0., np.quantile(values, .95)), max(0., values.max())))
+        self.capture(simulation, start, end, h, source_time, stationary)
 
 
 class ExitTrace:
@@ -217,12 +274,18 @@ def run(args):
     retirement = EscapeRetirement(requested_plane_z=report["escape_retirement"]["requested_plane_z_m"]) if retire else None
     started = perf_counter()
     try:
-        time, pose, positions = replay_scene(
-            path, replay, duration, args.output, start_time=start,
-            settle_duration=report["requested_settle_duration_s"],
-            final_hold_duration=report["requested_final_hold_duration_s"] if args.end_drake_time is None else 0.,
-            headless=not args.vtk, retirement=retirement, step_observer=trace,
-        )
+        with ExitStack() as audit_files:
+            observer = trace
+            if args.solver_audit:
+                steps = audit_files.enter_context((args.output / "solver_audit.csv").open("x", newline=""))
+                densities = audit_files.enter_context((args.output / "density_audit.csv").open("x", newline=""))
+                observer = SolverAudit(steps, densities, trace)
+            time, pose, positions = replay_scene(
+                path, replay, duration, args.output, start_time=start,
+                settle_duration=report["requested_settle_duration_s"],
+                final_hold_duration=report["requested_final_hold_duration_s"] if args.end_drake_time is None else 0.,
+                headless=not args.vtk, retirement=retirement, step_observer=observer,
+            )
     finally:
         write_csv(args.output / "step_exit_trace.csv", trace.exits)
         write_csv(args.output / "step_particle_trace.csv", trace.rows)
@@ -258,6 +321,7 @@ def main():
     parser.add_argument("--map-resolution", type=int)
     parser.add_argument("--retire-escaped", action=argparse.BooleanOptionalAction)
     parser.add_argument("--vtk", action="store_true")
+    parser.add_argument("--solver-audit", action="store_true", help="Record native component viscosity and density metrics.")
     args = parser.parse_args()
     if not args.window[0] < args.window[1]:
         parser.error("The trace window must have increasing endpoints")

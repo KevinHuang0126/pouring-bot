@@ -266,7 +266,7 @@ Native solver steps and exports together accounted for over 94% of matched-pour 
 
 ### Fast ML evaluation and visual evaluation
 
-Rerun `bash scripts/setup_sph.sh` once to install the viscosity fix. Reuse the existing volume-map cache. For a new experiment, point `run_dir` at the directory exported by `visualize_station.py`.
+Rerun `bash scripts/setup_sph.sh` once to install the native viscosity fixes. The [component convergence notes](docs/VISCOSITY_COMPONENT_CONVERGENCE.md) describe the stopping criterion and diagnostic replay option. Reuse the existing volume-map cache. For a new experiment, point `run_dir` at the directory exported by `visualize_station.py`.
 
 ```bash
 export PYTHONPATH="$PWD/.venv/splishsplash/build/lib"
