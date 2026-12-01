@@ -249,6 +249,8 @@ def run_drake(trial, method, settings, profile, attempt):
     ]
     if method == "manual":
         args.extend(("--grasp-height", settings.fixed_grasp_height))
+    if method == "bc":
+        args.extend(("--grasp-height", trial["bc_action"]["grasp_height_m"]))
     if settings.early_aim_offset_mm:
         args.extend(("--early-aim-offset-mm", settings.early_aim_offset_mm,
                      "--aim-taper-start-s", settings.aim_taper_start_s))
@@ -301,7 +303,7 @@ def prepare_fast_resume(output, state):
     for trial in state["trials"]:
         results = [row for row in trial["methods"].values()
                    if not ((state.get("original_benchmark") or state.get("published_benchmark")) and row["status"] == "complete"
-                           and row.get("failure_code") == "drake_error")]
+                           and row.get("failure_code") in ("drake_error", "bc_inference_error"))]
         if any(row.get("drake_success") not in (True, False) for row in results):
             raise ValueError("SPH-only resume requires resolved Drake outcomes in every pair")
         for row in results:
@@ -760,7 +762,8 @@ def benchmark(output, overrides=None, *, resume=False, drake_only=False, resume_
     return state
 
 
-def run_stage(output, state, trial, method, settings, profile, method_dir, stage):
+def run_stage(output, state, trial, method, settings, profile, method_dir, stage, *,
+              write_checkpoint=None):
     result = trial["methods"][method]
     method_dir.mkdir(exist_ok=True)
     attempt_key = f"{stage}_attempt"
@@ -797,7 +800,8 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
     try:
         if stage == "drake":
             if ((method == "ml" and trial["frozen_ml"]["grasp_height_m"] is None)
-                    or (method == "manual" and not trial["manual_width_feasible"])):
+                    or (method == "manual" and not trial["manual_width_feasible"])
+                    or (method == "bc" and not trial["bc_action"]["width_feasible"])):
                 result.update(dict.fromkeys(DRAKE_STAGES, False))
                 raise DrakeFailure("no_width_feasible_grasp", "No candidate meets the upstream width limit")
             if not reuse:
@@ -806,8 +810,12 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
             if state.get("original_benchmark") or state.get("published_benchmark"):
                 expected = (trial["frozen_ml"]["grasp_height_m"] if method == "ml"
                             else settings.fixed_grasp_height)
+                if method == "bc":
+                    expected = trial["bc_action"]["grasp_height_m"]
                 if result["grasp_height_m"] != expected:
                     raise ValueError("Regenerated Drake grasp height differs from the frozen choice")
+            if method == "bc" and read_json(folder / "cups.json") != trial["reference_cups"]:
+                raise ValueError("Regenerated BC cup configuration differs from the frozen reference")
             result.update(status="drake_complete", drake_success=True, pour_end_drake_time_s=end_time)
         else:
             fast = state.get("sph_protocol") == FAST_PROTOCOL
@@ -846,6 +854,10 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
             if fast and (any(key not in report for key in VOLUME_FIELDS)
                          or not np.isclose(report["spilled_volume_ml"], retired_volume, rtol=1e-6, atol=1e-9)):
                 raise ValueError("Fast SPH report lacks consistent native spill accounting")
+            if method == "bc" and trial["reference_initial_volume_ml"] is not None:
+                if not np.isclose(report["initial_volume_ml"], trial["reference_initial_volume_ml"],
+                                  rtol=1e-10, atol=0.):
+                    raise ValueError("BC initialized liquid volume differs from the frozen reference")
             result.update({key: report[key] for key in VOLUME_FIELDS if key in report})
             result["overall_efficiency_percent"] = result.get("pouring_efficiency_percent")
             result.update(counts, status="complete", sph_success=True, sph_status="succeeded",
@@ -871,7 +883,7 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
                 "sph_numerical_failure" if isinstance(exc, SphNumericalFailure) else
                 "sph_timeout" if isinstance(exc, SphTimeout) else "sph_error"
             ))
-    write_results(output, state)
+    (write_checkpoint or write_results)(output, state)
 
 
 def main():

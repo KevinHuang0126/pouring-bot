@@ -144,6 +144,7 @@ analysis. The SPH limits are 295 s at 5 or 6 mm and 1,200 s below 5 mm.
 Wall-clock timeouts and exact numerical outputs can vary across hosts.
 
 ## Additional tools and contributors
+\n- [Kevin’s BC benchmark and policy provenance](docs/BEHAVIOR_CLONING.md)
 
 - [SPH simulation and final calibration](docs/SPH_SIMULATION.md)
 - [Native viscosity convergence](docs/VISCOSITY_COMPONENT_CONVERGENCE.md)

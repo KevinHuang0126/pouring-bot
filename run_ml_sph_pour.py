@@ -92,7 +92,7 @@ def load_shape_modules(upstream):
 
 def generate(args, output, upstream):
     snapshot = json.loads(args.profile_json.read_text()) if args.profile_json else {}
-    if args.profile_json and ("frozen_ml" in snapshot or args.grasp_mode == "manual"):
+    if args.profile_json and ("frozen_ml" in snapshot or args.grasp_mode in ("manual", "bc")):
         # Frozen configurations need the exact original generator and no training inputs.
         from vendor.shasha import generate_shape_families as generator
     else:
@@ -201,7 +201,7 @@ def main():
     parser.add_argument("--radius-scale", type=float, default=1.)
     parser.add_argument("--wall", type=float, default=.003)
     parser.add_argument("--floor", type=float, default=.004)
-    parser.add_argument("--grasp-mode", choices=("manual", "ml"), required=True)
+    parser.add_argument("--grasp-mode", choices=("manual", "ml", "bc"), required=True)
     parser.add_argument("--grasp-height", type=float)
     parser.add_argument("--fill-fraction", type=float, default=DEFAULT_FILL_FRACTION)
     parser.add_argument("--source-x", type=float, default=.508)
@@ -222,8 +222,10 @@ def main():
         parser.error("--early-aim-offset-mm must be finite and nonnegative")
     if not 0 < args.fill_fraction <= 1:
         parser.error("--fill-fraction must be greater than zero and at most one")
-    if args.grasp_height is not None and args.grasp_mode != "manual":
-        parser.error("--grasp-height requires manual mode")
+    if args.grasp_height is not None and args.grasp_mode not in ("manual", "bc"):
+        parser.error("--grasp-height requires manual or bc mode")
+    if args.grasp_mode == "bc" and (args.grasp_height is None or args.profile_json is None):
+        parser.error("BC requires a frozen profile and its checkpoint-selected --grasp-height")
     output = args.output.resolve()
     try:
         output.mkdir(parents=True, exist_ok=True)
