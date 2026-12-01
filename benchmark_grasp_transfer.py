@@ -80,6 +80,7 @@ class Settings:
     sph_start_time: str = "auto"
     geometry_set: str = "mixed"
     balanced_families: bool = False
+    early_aim_offset_mm: float = 0.
 
     def __post_init__(self):
         if self.geometry_set not in ("mixed", "familiar", "held-out"):
@@ -90,6 +91,8 @@ class Settings:
             raise ValueError("Trials must be positive and the seed must be nonnegative")
         if not 0 < self.fixed_grasp_height < .16:
             raise ValueError("Fixed grasp height must be positive and below 0.16 m")
+        if not isfinite(self.early_aim_offset_mm) or self.early_aim_offset_mm < 0:
+            raise ValueError("Early aim offset must be finite and nonnegative")
         if not isfinite(self.particle_spacing) or self.particle_spacing <= 0:
             raise ValueError("Particle spacing must be finite and positive")
         if not 0 < self.fill_fraction_min <= self.fill_fraction_max <= 1:
@@ -241,6 +244,8 @@ def run_drake(trial, method, settings, profile, attempt):
     ]
     if method == "manual":
         args.extend(("--grasp-height", settings.fixed_grasp_height))
+    if settings.early_aim_offset_mm:
+        args.extend(("--early-aim-offset-mm", settings.early_aim_offset_mm))
     run_logged("run_ml_sph_pour.py", args, attempt / "drake.log")
 
 

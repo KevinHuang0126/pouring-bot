@@ -183,7 +183,8 @@ def run_drake(args, output, hollow, geometry, models_dir):
                                source_models_dir=models_dir, metadata=geometry, fill_fraction=args.fill_fraction,
                                particle_spacing=geometry["particle_spacing_m"])
     station.main(["--vessel", name, "--export-dir", str(drake_output), "--export-partial"],
-                 capture=capture, source_xy=(args.source_x, args.source_y), headless=args.headless)
+                 capture=capture, source_xy=(args.source_x, args.source_y), headless=args.headless,
+                 early_aim_offset_m=args.early_aim_offset_mm / 1000.)
     return capture
 
 
@@ -209,7 +210,11 @@ def main():
     add_replay_start_arguments(parser, start_default="auto")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--drake-only", action="store_true")
+    parser.add_argument("--early-aim-offset-mm", type=float, default=0.,
+                        help="Early tilt correction toward the receiver. Zero preserves the original path.")
     args = parser.parse_args()
+    if not np.isfinite(args.early_aim_offset_mm) or args.early_aim_offset_mm < 0:
+        parser.error("--early-aim-offset-mm must be finite and nonnegative")
     if not 0 < args.fill_fraction <= 1:
         parser.error("--fill-fraction must be greater than zero and at most one")
     if args.grasp_height is not None and args.grasp_mode != "manual":
@@ -223,7 +228,8 @@ def main():
         with TemporaryDirectory(prefix="pouring-upstream-") as snapshot:
             hollow, geometry, models_dir = generate(args, output, Path(snapshot))
         spacing, fallback = select_particle_spacing(hollow, args.fill_fraction, args.particle_spacing)
-        geometry.update(particle_spacing_m=spacing, particle_spacing_fallback_reason=fallback)
+        geometry.update(particle_spacing_m=spacing, particle_spacing_fallback_reason=fallback,
+                        early_aim_offset_mm=args.early_aim_offset_mm)
         if fallback:
             print(f"Using 3 mm spacing to preserve the requested fill. {fallback}", flush=True)
         capture = run_drake(args, output, hollow, geometry, models_dir)

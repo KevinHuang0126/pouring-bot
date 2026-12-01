@@ -46,6 +46,23 @@ def smoothstep(s):
     return 3*s**2 - 2*s**3
 
 
+def early_aim_correction(phase, mouth_xy, receiver_xy, offset_m):
+    """Move the early commanded mouth toward the receiver with zero endpoint slopes."""
+    if not offset_m or not .67 < phase < 1.:
+        return np.zeros(2)
+    toward = np.asarray(receiver_xy) - np.asarray(mouth_xy)
+    distance = np.linalg.norm(toward)
+    if not distance:
+        return np.zeros(2)
+    weight = smoothstep((phase - .67) / .11) * (1. - smoothstep((phase - .90) / .10))
+    shift = offset_m * weight
+    # Round the cap over a narrow band so saturation never kinks velocity.
+    band = .05 * distance
+    overlap = max(0., band - abs(distance - shift)) / band
+    shift = min(distance, shift) - .25 * band * overlap**2
+    return toward * (shift / distance)
+
+
 def limit_norm(vector, max_norm):
     vector = np.asarray(vector, dtype=float)
     norm = np.linalg.norm(vector)
@@ -237,7 +254,7 @@ def command_cartesian_motion(simulator, station, station_context, plant, plant_c
 def execute_pour(simulator, station, station_context, plant, plant_context, meshcat, vessel_body, vessel_name,
                  *, record_pose=None, complete_tilt=False, fill_fraction=DEFAULT_FILL_FRACTION,
                  usable_capacity_ml=None, record_pour_end=None, record_motion_failure=None,
-                 record_pour_pose=None, observe_grasp=None):
+                 record_pour_pose=None, observe_grasp=None, early_aim_offset_m=0.):
     """Run all pouring phases; return motion success as before, not transfer success."""
     vessel_spec = VESSELS[vessel_name]
     fluid = create_fluid_state(vessel_name, fill_fraction, capacity_ml=usable_capacity_ml)
@@ -297,19 +314,21 @@ def execute_pour(simulator, station, station_context, plant, plant_context, mesh
     if observe_grasp is not None:
         observe_grasp("transport")
 
-    def tilt_pose(s):
+    def tilt_pose(s, *, calibrate=False):
         theta = np.deg2rad(max_tilt_deg * smoothstep(s))
         rotation = RotationMatrix.MakeYRotation(theta) @ R_start
         if complete_tilt:
             # Reserve horizontal room for the wrist during inversion. The SPH
             # fill has its own release dynamics, so use a fixed mouth offset.
             mouth = mouth_goal - np.array([.06 * smoothstep(s), 0., 0.])
+            if calibrate and early_aim_offset_m:
+                mouth[:2] += early_aim_correction(s, mouth[:2], BEAKER_CENTER_XY, early_aim_offset_m)
             return vessel_pose_from_mouth(mouth, rotation, vessel_spec)
         # Aiming-only floor; actual release uses true fill, including zero.
         aiming_fill = max(fluid.fill_fraction, .02) if DYNAMIC_AIMING else fill_fraction
         return compute_aimed_vessel_pose(rotation, vessel_spec, mouth_z, aiming_fill)
     # Reduced-order emptying is independent of the SPH fill and free surface.
-    if not run_motion(tilt_pose, tilt_duration, 'PHASE 8: Tilting vessel...',
+    if not run_motion(lambda s: tilt_pose(s, calibrate=True), tilt_duration, 'PHASE 8: Tilting vessel...',
                       stop_when_empty=not complete_tilt):
         return False
 

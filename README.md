@@ -176,6 +176,19 @@ efficiency and volumes, bootstrap intervals, and exact McNemar tests for
 manipulation outcomes. `trials.json` records provenance, geometry, frozen
 predictions, and checkpoints. Resume reuses completed stages.
 
+#### Early-pour trajectory calibration
+
+The default `--early-aim-offset-mm 0` preserves the original station path.
+Use `--early-aim-offset-mm 20` on `run_ml_sph_pour.py` to nudge the commanded
+mouth toward the receiver during the early fluid release. The generated-vessel
+station uses a 10 s tilt. The nudge rises smoothly from 6.7 to 7.8 s, holds
+through 9.0 s, and tapers to zero at 10 s. The original hold and recovery
+targets and the simplified fluid and ballistic equations stay in use.
+
+For a new paired Drake-only screening run, `benchmark_grasp_transfer.py` accepts
+the same flag and applies it to both grasp methods. Store calibrated runs in
+new output directories so the previous benchmark remains available.
+
 #### Escaped-particle retirement
 
 The fixed escape plane is below a conservative bound on the receiver and swept
