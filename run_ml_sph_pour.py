@@ -91,15 +91,18 @@ def load_shape_modules(upstream):
 
 
 def generate(args, output, upstream):
-    generator, collector, trainer, transfer, _ = load_shape_modules(upstream)
-    profiles = {**generator.PROFILES, **transfer.NOVEL_PROFILES}
-    snapshot = {}
+    snapshot = json.loads(args.profile_json.read_text()) if args.profile_json else {}
+    if args.profile_json and ("frozen_ml" in snapshot or args.grasp_mode == "manual"):
+        # Frozen configurations need the exact original generator and no training inputs.
+        from vendor.shasha import generate_shape_families as generator
+    else:
+        generator, collector, trainer, transfer, _ = load_shape_modules(upstream)
     if args.profile_json:
-        snapshot = json.loads(args.profile_json.read_text())
         profile = snapshot["normalized_height_radius_m"]
         height, mass = snapshot["height_m"], snapshot["mass_kg"]
         family = snapshot["family"]
     else:
+        profiles = {**generator.PROFILES, **transfer.NOVEL_PROFILES}
         if args.family not in profiles:
             raise ValueError(f"Unknown family. Choose from {', '.join(profiles)}")
         family, height, mass = args.family, args.height, args.mass

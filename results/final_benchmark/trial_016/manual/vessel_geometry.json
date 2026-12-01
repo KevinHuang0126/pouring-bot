@@ -1,0 +1,120 @@
+{
+  "vessel_name": "generated_5439456bf9a8",
+  "geometry_id": "5439456bf9a8",
+  "family": "flared_rim",
+  "height_m": 0.14997160472590543,
+  "mass_kg": 0.052628130023954736,
+  "com_height_m": 0.08312930086775132,
+  "normalized_height_radius_m": [
+    [
+      0.0,
+      0.0251849
+    ],
+    [
+      0.776878,
+      0.0251849
+    ],
+    [
+      0.903251,
+      0.0352185
+    ],
+    [
+      1.0,
+      0.0352185
+    ]
+  ],
+  "outer_height_radius_m": [
+    [
+      0.0,
+      0.0251849
+    ],
+    [
+      0.11650964033625195,
+      0.0251849
+    ],
+    [
+      0.1354620019402788,
+      0.0352185
+    ],
+    [
+      0.14997160472590543,
+      0.0352185
+    ]
+  ],
+  "inner_height_radius_m": [
+    [
+      0.004,
+      0.0221849
+    ],
+    [
+      0.11650964033625195,
+      0.0221849
+    ],
+    [
+      0.1354620019402788,
+      0.0322185
+    ],
+    [
+      0.14997160472590543,
+      0.0322185
+    ]
+  ],
+  "radial_wall_thickness_m": 0.003,
+  "floor_thickness_m": 0.004,
+  "shasha_commit": "2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3",
+  "grasp_mode": "manual",
+  "radius_scale": 1.0206031422747974,
+  "position_index": 0,
+  "grasp_height_m": 0.09,
+  "integration_base_commit": "4c148ee2c369c6894251db1ea61eb3987ee2430f",
+  "particle_spacing_m": 0.0035,
+  "particle_spacing_fallback_reason": null,
+  "early_aim_offset_mm": 20.0,
+  "aim_taper_start_s": 10.0,
+  "source_frame": "Drake body frame at outer bottom center, local +Z toward rim",
+  "pose_convention": "X_WB, world XYZ meters and wxyz quaternion",
+  "initial_source_xyz_m": [
+    0.508,
+    -0.047,
+    0.21999019
+  ],
+  "initial_source_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_origin": [
+    0.72,
+    0.14,
+    0.2
+  ],
+  "receiver_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_cup": [
+    0.037,
+    0.003,
+    0.09,
+    0.004
+  ],
+  "initial_fill": {
+    "usable_capacity_ml": 265.07595831619267,
+    "requested_fill_fraction": 0.47101302070000545,
+    "target_volume_ml": 124.85422784145862,
+    "initialized_particle_count": 2912,
+    "estimated_initialized_volume_ml": 124.852,
+    "estimated_realized_fill_fraction": 0.47100461616014155,
+    "volume_error_ml": -0.0022278414586220097,
+    "target_surface_height_m": 0.08498030195072122,
+    "highest_particle_center_m": 0.11424999999999999,
+    "minimum_wall_clearance_m": 0.002625,
+    "nominal_particle_volume_ml": 0.042875
+  },
+  "recording_start": "before approach",
+  "drake_start_time_s": 0.0,
+  "csv_time_origin_s": 0.0
+}

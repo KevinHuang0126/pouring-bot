@@ -1,0 +1,8 @@
+drake==1.58.0
+manipulation==2026.10.17
+numpy==2.5.5
+scipy==1.18.1
+pandas==3.1.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+pytest==9.2.0

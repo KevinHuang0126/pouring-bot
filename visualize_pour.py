@@ -62,7 +62,7 @@ def source_poses(trajectory, pose_times):
     return list(zip(rotations, xyz))
 
 
-def add_robot(meshcat):
+def add_robot(meshcat, *, station=False):
     from pydrake.all import (
         AddMultibodyPlantSceneGraph, DiagramBuilder, MeshcatVisualizer,
         Parser, RigidTransform, RollPitchYaw,
@@ -79,10 +79,11 @@ def add_robot(meshcat):
     gripper, = parser.AddModels(url="package://drake_models/wsg_50_description/sdf/schunk_wsg_50.sdf")
     plant.WeldFrames(
         plant.world_frame(), plant.GetFrameByName("iiwa_link_0", arm),
-        RigidTransform([-0.382, -0.382, -0.46]),
+        RigidTransform() if station else RigidTransform([-0.382, -0.382, -0.46]),
     )
     wrist = plant.GetFrameByName("iiwa_link_7", arm)
-    plant.WeldFrames(wrist, plant.GetFrameByName("body", gripper),
+    gripper_body = plant.GetFrameByName("body", gripper)
+    plant.WeldFrames(wrist, gripper_body,
                      RigidTransform(RollPitchYaw(np.pi / 2, 0, np.pi / 2), [0, 0, 0.09]))
     plant.Finalize()
     if meshcat is not None:
@@ -91,28 +92,58 @@ def add_robot(meshcat):
     context = diagram.CreateDefaultContext()
     fingers = [plant.GetJointByName(f"{side}_finger_sliding_joint", gripper).position_start()
                for side in ("left", "right")]
-    return plant, wrist, diagram, context, fingers
+    return plant, gripper_body if station else wrist, diagram, context, fingers
 
 
-def robot_positions(plant, wrist, context, fingers, poses, grip_height, grip_radius):
+def station_grasp_transform(station_export, reference_time):
+    """Return the gripper pose in the source frame and the metadata used."""
+    archive = json.loads((station_export / "station_motion.json").read_text())
+    lift = (archive.get("grasp_observations") or {}).get("lift")
+    if lift is not None and reference_time is None:
+        rotation = np.asarray(lift["relative_rotation"]).T
+        return rotation, -(rotation @ lift["relative_xyz_m"]), "measured post-lift grasp transform"
+    if reference_time is None:
+        raise ValueError("This export needs --grasp-reference-time for approximate station reconstruction")
+    trajectory = station_export / "source_trajectory.csv"
+    samples = load_trajectory(trajectory)["source"]
+    if not 0 <= reference_time <= samples[-1][0] - samples[0][0]:
+        raise ValueError("Grasp reference time is outside the saved source trajectory")
+    from grasp_planner import GRASP_POINT_G
+
+    grasp_height = json.loads((station_export / "vessel_geometry.json").read_text())["grasp_height_m"]
+    reference_rotation, _ = source_poses(trajectory, [reference_time])[0]
+    rotation = reference_rotation.T
+    # Station grasps are planned with an upright gripper. Place its fingertip
+    # midpoint at the recorded grasp height in a carried, near-upright pose.
+    offset = np.array([0., 0., grasp_height]) - rotation @ GRASP_POINT_G
+    return rotation, offset, f"approximate grasp from Drake elapsed time {reference_time:g} s"
+
+
+def robot_positions(plant, frame, context, fingers, poses, grip_height, grip_radius, *, station_grasp=None):
     from pydrake.all import InverseKinematics, RotationMatrix, Solve
 
     plant_context = plant.GetMyMutableContextFromRoot(context)
     previous = plant.GetPositions(plant_context).copy()
-    previous[:7] = [0, 0.2, 0, -1.4, 0, 1.3, 0]
     opening = min(grip_radius, 0.055)
     previous[fingers] = [-opening, opening]
-    azimuth_rotation = Rotation.from_euler("z", np.pi / 4).as_matrix()
-    tool_rotation = azimuth_rotation @ Rotation.from_euler("y", np.pi / 2).as_matrix()
-    wrist_offset = azimuth_rotation @ [-0.155, 0, grip_height]
+    if station_grasp is not None:
+        previous[:7] = [-1.57, .1, 0., -1.2, 0., 1.6, 0.]
+        tool_rotation, offset, _ = station_grasp
+        position_tolerance, orientation_tolerance = .004, .085
+    else:
+        previous[:7] = [0., .2, 0., -1.4, 0., 1.3, 0.]
+        azimuth = Rotation.from_euler("z", np.pi / 4).as_matrix()
+        tool_rotation = azimuth @ Rotation.from_euler("y", np.pi / 2).as_matrix()
+        offset = azimuth @ [-.155, 0., grip_height]
+        position_tolerance, orientation_tolerance = .001, .025
     solutions = []
     for rotation, origin in poses:
-        target = origin + rotation @ wrist_offset
+        target = origin + rotation @ offset
         ik = InverseKinematics(plant, plant_context)
-        ik.AddPositionConstraint(wrist, np.zeros(3), plant.world_frame(),
-                                 target - 0.001, target + 0.001)
+        ik.AddPositionConstraint(frame, np.zeros(3), plant.world_frame(),
+                                 target - position_tolerance, target + position_tolerance)
         ik.AddOrientationConstraint(plant.world_frame(), RotationMatrix(rotation @ tool_rotation),
-                                    wrist, RotationMatrix(), 0.025)
+                                    frame, RotationMatrix(), orientation_tolerance)
         program = ik.prog()
         program.AddBoundingBoxConstraint(previous[fingers], previous[fingers], ik.q()[fingers])
         program.AddQuadraticErrorCost(np.eye(len(previous)), previous, ik.q())
@@ -125,7 +156,7 @@ def robot_positions(plant, wrist, context, fingers, poses, grip_height, grip_rad
     return plant_context, solutions
 
 
-def play(trajectory, output, scene_path, *, no_robot=False, once=False):
+def play(trajectory, output, scene_path, *, no_robot=False, once=False, station_grasp=None):
     from pydrake.all import (
         Meshcat, PointCloud, ReadObjToTriangleSurfaceMesh, Rgba, RigidTransform, RotationMatrix,
     )
@@ -143,6 +174,8 @@ def play(trajectory, output, scene_path, *, no_robot=False, once=False):
         target = (poses[0][1] + np.asarray(scene["RigidBodies"][1]["translation"])) / 2
         target[2] += 0.09
         meshcat.SetCameraPose(target + [0.40, -0.60, 0.28], target)
+    elif station_grasp is not None:
+        meshcat.SetCameraPose([1.05, -1.10, .72], [.42, .04, .39])
     else:
         meshcat.SetCameraPose([0.75, -1.10, 0.65], [-0.17, -0.12, 0.12])
     point_size = 3 * scene["Configuration"].get("particleRadius", 0.003)
@@ -169,14 +202,16 @@ def play(trajectory, output, scene_path, *, no_robot=False, once=False):
     robot = None
     if not no_robot:
         try:
-            plant, wrist, diagram, context, fingers = add_robot(meshcat)
+            plant, frame, diagram, context, fingers = add_robot(meshcat, station=station_grasp is not None)
             vertices = np.array([cup_meshes[0].vertex(i) for i in range(cup_meshes[0].num_vertices())])
             radius = np.linalg.norm(vertices[:, :2], axis=1).max()
             height = vertices[:, 2].max()
             plant_context, joints = robot_positions(
-                plant, wrist, context, fingers, poses, height / 2, radius,
+                plant, frame, context, fingers, poses, height / 2, radius, station_grasp=station_grasp,
             )
             robot = plant, diagram, context, plant_context, joints
+            if station_grasp is not None:
+                print(f"Robot IK reconstructed from {station_grasp[2]}.", flush=True)
         except RuntimeError as exc:
             print(f"Robot playback unavailable: {exc}. Showing cups and fluid.", flush=True)
 
@@ -207,12 +242,21 @@ def main():
     parser.add_argument("--fluid-output", type=Path, required=True)
     parser.add_argument("--scene", type=Path, help="Scene JSON for older exports")
     parser.add_argument("--no-robot", action="store_true", help="Show cups and fluid only")
+    parser.add_argument("--station-export", type=Path,
+                        help="Reconstruct the robot using the saved Drake station geometry and grasp")
+    parser.add_argument("--grasp-reference-time", type=float,
+                        help="Elapsed Drake time of an upright carry pose for older station exports")
     parser.add_argument("--once", action="store_true", help="Play once, then close the server")
     args = parser.parse_args()
     scene = args.scene or args.fluid_output / "scene" / "scene_animated.json"
     try:
         trajectory = args.trajectory or scene.parent / "source_trajectory.csv"
-        play(trajectory, args.fluid_output, scene, no_robot=args.no_robot, once=args.once)
+        if args.grasp_reference_time is not None and args.station_export is None:
+            parser.error("--grasp-reference-time requires --station-export")
+        station_grasp = (station_grasp_transform(args.station_export, args.grasp_reference_time)
+                         if args.station_export is not None and not args.no_robot else None)
+        play(trajectory, args.fluid_output, scene, no_robot=args.no_robot, once=args.once,
+             station_grasp=station_grasp)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     except KeyboardInterrupt:

@@ -47,7 +47,7 @@ The separate stationary 86° reference used zero vessel motion and 1,047 particl
 Use the existing venv with the patched native binding. Plotting requires Matplotlib. Rebuild with `bash scripts/setup_sph.sh` to include the divergence fix. Build in a separate environment using `POURING_VENV` when retaining the original binding for paired comparisons. The archived visual playback requires no rebuild. Output directories below are new.
 
 ```bash
-cd /home/wyatt/pouring-bot
+# Run from the repository root.
 export PYTHONPATH="$PWD/.venv/splishsplash/build/lib"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export MPLCONFIGDIR="$(mktemp -d /tmp/pouring-mpl.XXXXXX)"

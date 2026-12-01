@@ -1,0 +1,96 @@
+{
+  "vessel_name": "generated_f9ab629d6f0c",
+  "geometry_id": "f9ab629d6f0c",
+  "family": "cylinder",
+  "height_m": 0.1451159506713061,
+  "mass_kg": 0.06530076731676862,
+  "com_height_m": 0.0725579753356532,
+  "normalized_height_radius_m": [
+    [
+      0.0,
+      0.0277271
+    ],
+    [
+      1.0,
+      0.0277271
+    ]
+  ],
+  "outer_height_radius_m": [
+    [
+      0.0,
+      0.0277271
+    ],
+    [
+      0.1451159506713061,
+      0.0277271
+    ]
+  ],
+  "inner_height_radius_m": [
+    [
+      0.004,
+      0.024727100000000002
+    ],
+    [
+      0.1451159506713061,
+      0.024727100000000002
+    ]
+  ],
+  "radial_wall_thickness_m": 0.003,
+  "floor_thickness_m": 0.004,
+  "shasha_commit": "2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3",
+  "grasp_mode": "manual",
+  "radius_scale": 1.0051226343031943,
+  "position_index": 0,
+  "grasp_height_m": 0.09,
+  "integration_base_commit": "4c148ee2c369c6894251db1ea61eb3987ee2430f",
+  "particle_spacing_m": 0.0035,
+  "particle_spacing_fallback_reason": null,
+  "early_aim_offset_mm": 20.0,
+  "aim_taper_start_s": 10.0,
+  "source_frame": "Drake body frame at outer bottom center, local +Z toward rim",
+  "pose_convention": "X_WB, world XYZ meters and wxyz quaternion",
+  "initial_source_xyz_m": [
+    0.508,
+    -0.047,
+    0.21999019
+  ],
+  "initial_source_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_origin": [
+    0.72,
+    0.14,
+    0.2
+  ],
+  "receiver_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_cup": [
+    0.037,
+    0.003,
+    0.09,
+    0.004
+  ],
+  "initial_fill": {
+    "usable_capacity_ml": 270.2908765490313,
+    "requested_fill_fraction": 0.6229305651291938,
+    "target_volume_ml": 168.3724484779532,
+    "initialized_particle_count": 3927,
+    "estimated_initialized_volume_ml": 168.37012500000003,
+    "estimated_realized_fill_fraction": 0.62292196891617,
+    "volume_error_ml": -0.002323477953168184,
+    "target_surface_height_m": 0.09190543890042013,
+    "highest_particle_center_m": 0.12125,
+    "minimum_wall_clearance_m": 0.002625,
+    "nominal_particle_volume_ml": 0.042875
+  },
+  "recording_start": "before approach",
+  "drake_start_time_s": 0.0,
+  "csv_time_origin_s": 0.0
+}

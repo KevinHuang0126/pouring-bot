@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "classification": "final_particle_centers",
+  "spill_measurement_validated": false,
+  "requested_duration_s": 50.92,
+  "requested_settle_duration_s": 0.25,
+  "requested_final_hold_duration_s": 1.0,
+  "requested_end_drake_time_s": 50.92,
+  "simulation_time_s": 52.17073059082031,
+  "sph_runtime_s": 66.89881977799814,
+  "input_time_origin_s": 0.0,
+  "sph_start": {
+    "requested": "auto",
+    "method": "full trajectory",
+    "selected_elapsed_s": 0.0,
+    "selected_drake_time_s": 0.0,
+    "onset_drake_time_s": 28.35,
+    "requested_prepour_s": 2.0,
+    "stationary_interval": {
+      "start_drake_time_s": 27.625,
+      "end_drake_time_s": 27.8,
+      "duration_s": 0.1750000000000007,
+      "max_translation_speed_m_s": 0.015575344432846716,
+      "max_angular_speed_deg_s": 6.936044469789513
+    },
+    "restart_safety_checks": {
+      "stationary_duration_s": {
+        "measured": 0.1750000000000007,
+        "limit": 0.75,
+        "comparison": ">=",
+        "passed": false
+      },
+      "stationary_duration_after_start_s": {
+        "measured": 0.1750000000000007,
+        "limit": 0.75,
+        "comparison": ">=",
+        "passed": false
+      },
+      "translation_speed_m_s": {
+        "measured": 0.015575344432846716,
+        "limit": 0.016,
+        "comparison": "<=",
+        "passed": true
+      },
+      "angular_speed_deg_s": {
+        "measured": 6.936044469789513,
+        "limit": 7.0,
+        "comparison": "<=",
+        "passed": true
+      },
+      "translation_acceleration_m_s2": {
+        "measured": 0.07046282440536342,
+        "limit": 0.2,
+        "comparison": "<=",
+        "passed": true
+      },
+      "angular_acceleration_deg_s2": {
+        "measured": 52.497342368726926,
+        "limit": 80.0,
+        "comparison": "<=",
+        "passed": true
+      },
+      "tilt_deg": {
+        "measured": 3.6421042231167697,
+        "limit": 10.0,
+        "comparison": "<=",
+        "passed": true
+      },
+      "rim_headroom_m": {
+        "measured": 0.0894652161848396,
+        "limit": 0.006,
+        "comparison": ">=",
+        "passed": true
+      },
+      "onset_gap_s": {
+        "measured": 0.5500000000000007,
+        "limit": 1.25,
+        "comparison": "<=",
+        "passed": true
+      }
+    },
+    "settling_duration_s": 0.25,
+    "initial_zero_fluid_velocity_assumption_used": false,
+    "fallback_reason": "Stationary restart checks failed: stationary_duration_s, stationary_duration_after_start_s"
+  },
+  "particle_spacing_m": 0.006,
+  "applied_drake_time_s": 50.92,
+  "source_held_fixed": false,
+  "applied_source_pose_time_s": 50.92,
+  "retired_volume_ml": 9.936000016750771,
+  "escape_retirement": {
+    "enabled": true,
+    "requested_plane_z_m": null,
+    "plane_z_m": 0.03834746075278759,
+    "geometry_lower_bound_z_m": 0.07435746106571198,
+    "support_radius_m": 0.012000000104308128
+  },
+  "total_particles": 366,
+  "active_particles": 320,
+  "retired_particles": 46,
+  "active_outside_both": 0,
+  "in_source": 43,
+  "in_receiver": 277,
+  "outside_both": 46,
+  "collected_fraction": 0.7568306010928961,
+  "remaining_fraction": 0.11748633879781421,
+  "outside_fraction": 0.12568306010928962,
+  "below_world_z_zero": 0,
+  "retired_below_world_z_zero": 0,
+  "initial_fill": {
+    "usable_capacity_ml": 239.4575975404889,
+    "requested_fill_fraction": 0.3305650855986527,
+    "target_volume_ml": 79.15632122821945,
+    "initialized_particle_count": 366,
+    "estimated_initialized_volume_ml": 79.056,
+    "estimated_realized_fill_fraction": 0.3301461336453638,
+    "volume_error_ml": -0.10032122821945527,
+    "target_surface_height_m": 0.05001923982426426,
+    "highest_particle_center_m": 0.10300000000000002,
+    "minimum_wall_clearance_m": 0.006,
+    "nominal_particle_volume_ml": 0.216,
+    "particle_spacing_m": 0.006,
+    "rest_density_kg_m3": 1000,
+    "nominal_particle_mass_kg": 0.00021599999999999996,
+    "target_fluid_mass_kg": 0.07915632122821945,
+    "estimated_initialized_mass_kg": 0.079056
+  },
+  "initial_volume_ml": 79.056,
+  "source_volume_ml": 9.288,
+  "received_volume_ml": 59.832,
+  "spilled_volume_ml": 9.936,
+  "unresolved_airborne_volume_ml": 0.0,
+  "dispensed_volume_ml": 69.768,
+  "pouring_efficiency_percent": 85.75851393188854,
+  "spill_percent_of_dispensed": 14.241486068111454,
+  "transfer_percent_of_initial": 75.68306010928961,
+  "efficiency_lower_percent": 85.75851393188854,
+  "efficiency_upper_percent": 85.75851393188854
+}

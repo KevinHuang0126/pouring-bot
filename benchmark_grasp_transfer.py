@@ -300,7 +300,7 @@ def prepare_fast_resume(output, state):
 
     for trial in state["trials"]:
         results = [row for row in trial["methods"].values()
-                   if not (state.get("original_benchmark") and row["status"] == "complete"
+                   if not ((state.get("original_benchmark") or state.get("published_benchmark")) and row["status"] == "complete"
                            and row.get("failure_code") == "drake_error")]
         if any(row.get("drake_success") not in (True, False) for row in results):
             raise ValueError("SPH-only resume requires resolved Drake outcomes in every pair")
@@ -518,20 +518,21 @@ def original_comparison(trials, seed):
     return report
 
 
-def final_benchmark_report(trials, seed):
+def final_benchmark_report(trials, seed, *, compare_original=True):
     development = [t for t in trials if t["trial"] in CALIBRATION_TRIALS]
     other = [t for t in trials if t["trial"] not in CALIBRATION_TRIALS]
     fields = ("status", "drake_success", "sph_status", "sph_particle_spacing_m",
               "sph_runtime_s", "failure_code", *PERFORMANCE_FIELDS)
     return {
-        "original_vs_calibrated": original_comparison(trials, seed),
+        **({"original_vs_calibrated": original_comparison(trials, seed)} if compare_original else {}),
         "excluding_calibration_trials": {
-            **summarize(other, seed), "original_vs_calibrated": original_comparison(other, seed)},
+            **summarize(other, seed),
+            **({"original_vs_calibrated": original_comparison(other, seed)} if compare_original else {})},
         "calibration_trials": [{
             "trial": t["trial"], "family": t["family"],
             "methods": {m: {label: {k: score_value(row, k) for k in fields}
-                            for label, row in (("original", t["original_methods"][m]),
-                                               ("calibrated", t["methods"][m]))} for m in METHODS},
+                            for label, row in ([("original", t["original_methods"][m])] if compare_original
+                                               else []) + [("calibrated", t["methods"][m])]} for m in METHODS},
         } for t in development],
     }
 
@@ -624,7 +625,9 @@ def write_results(output, state):
         "sph_timeout_s": {"5_or_6_mm": FAST_TIMEOUT_S, "finer": FINE_TIMEOUT_S}
         if state.get("sph_protocol") == FAST_PROTOCOL else None, "final_hold_s": FINAL_HOLD_S,
         "original_benchmark": state.get("original_benchmark"),
-        **(final_benchmark_report(trials, seed) if state.get("original_benchmark") else {}),
+        "published_benchmark": state.get("published_benchmark"),
+        **(final_benchmark_report(trials, seed, compare_original=bool(state.get("original_benchmark")))
+           if state.get("original_benchmark") or state.get("published_benchmark") else {}),
         "distinct_sampled_geometries": len({trial["geometry_id"] for trial in trials}),
         "distinct_sampled_configurations": len({json.dumps([trial[key] for key in SAMPLE_FIELDS]) for trial in trials}),
         **summarize(trials, seed),
@@ -645,10 +648,12 @@ def frozen_benchmark(source):
     state = json.loads(raw)
     if (state["schema_version"] != SCHEMA_VERSION or state["shape_generator_commit"] != SHASHA_COMMIT
             or [t["trial"] for t in state["trials"]] != list(range(1, 41))):
-        raise ValueError("Expected the original 40-pair manifest and pinned shape generator")
+        raise ValueError("Expected a completed 40-pair manifest and pinned shape generator")
     settings = Settings(**{**state["settings"], "early_aim_offset_mm": 20., "aim_taper_start_s": 10.})
-    state.update(settings=asdict(settings), original_benchmark={
-        "directory": str(source.resolve()), "manifest_sha256": sha256(raw).hexdigest()})
+    published = state.get("publication", {}).get("version") == 1
+    provenance = "published_benchmark" if published else "original_benchmark"
+    state["settings"] = asdict(settings)
+    state[provenance] = {"directory": str(source.resolve()), "manifest_sha256": sha256(raw).hexdigest()}
     state.pop("sph_protocol", None)
     fields = ("status", "drake_success", "sph_status", "sph_particle_spacing_m",
               "sph_runtime_s", "transfer_percent", "failure_code", *VOLUME_FIELDS, *PERFORMANCE_FIELDS)
@@ -660,9 +665,11 @@ def frozen_benchmark(source):
                        if row.get("sph_particle_spacing_m") is not None}
         if len(resolutions) > 1 or not resolutions.issubset(FAST_SPACING_M):
             raise ValueError(f"Original trial {trial['trial']} lacks consistent supported spacing")
-        trial["original_sph_spacing_m"] = next(iter(resolutions), None)
-        trial["original_methods"] = {method: {key: row.get(key) for key in fields}
-                                     for method, row in saved.items()}
+        trial["original_sph_spacing_m"] = next(
+            iter(resolutions), trial.get("original_sph_spacing_m") if published else None)
+        if not published:
+            trial["original_methods"] = {method: {key: row.get(key) for key in fields}
+                                         for method, row in saved.items()}
         for method, row in saved.items():
             expected = (trial["frozen_ml"]["grasp_height_m"] if method == "ml"
                         else settings.fixed_grasp_height)
@@ -713,7 +720,7 @@ def benchmark(output, overrides=None, *, resume=False, drake_only=False, resume_
                 "schema_version": SCHEMA_VERSION, "shape_generator_commit": SHASHA_COMMIT,
                 "settings": asdict(settings), "trials": trials,
             }
-    if state.get("original_benchmark") and not (drake_only or resume_sph):
+    if (state.get("original_benchmark") or state.get("published_benchmark")) and not (drake_only or resume_sph):
         raise ValueError("Use --drake-only or --resume-sph for the frozen benchmark")
     if resume_sph and state.get("sph_protocol") != FAST_PROTOCOL:
         if any("sph_attempt" in row for trial in state["trials"] for row in trial["methods"].values()):
@@ -796,7 +803,7 @@ def run_stage(output, state, trial, method, settings, profile, method_dir, stage
             if not reuse:
                 run_drake(trial, method, settings, profile, attempt)
             end_time = inspect_drake(folder, trial, result)
-            if state.get("original_benchmark"):
+            if state.get("original_benchmark") or state.get("published_benchmark"):
                 expected = (trial["frozen_ml"]["grasp_height_m"] if method == "ml"
                             else settings.fixed_grasp_height)
                 if result["grasp_height_m"] != expected:
@@ -871,7 +878,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--drake-only", action="store_true")
-    parser.add_argument("--from-benchmark", type=Path, help="Reuse the completed original 40-pair manifest")
+    parser.add_argument("--from-benchmark", type=Path, help="Reuse a completed 40-pair manifest")
     parser.add_argument("--resume-sph", action="store_true", help="Use fast SPH on saved Drake outcomes only")
     parser.add_argument("--geometry-set", choices=("mixed", "familiar", "held-out"))
     parser.add_argument("--balanced-families", action=argparse.BooleanOptionalAction)

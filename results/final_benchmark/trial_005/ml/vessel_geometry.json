@@ -1,0 +1,262 @@
+{
+  "vessel_name": "generated_d8e586212a85",
+  "geometry_id": "d8e586212a85",
+  "family": "hourglass",
+  "height_m": 0.15931468201380014,
+  "mass_kg": 0.05329693738075361,
+  "com_height_m": 0.0793432277468714,
+  "normalized_height_radius_m": [
+    [
+      0.0,
+      0.0273649
+    ],
+    [
+      0.187985,
+      0.0273649
+    ],
+    [
+      0.352622,
+      0.0203902
+    ],
+    [
+      0.620375,
+      0.0203902
+    ],
+    [
+      0.815249,
+      0.0270149
+    ],
+    [
+      1.0,
+      0.0270149
+    ]
+  ],
+  "outer_height_radius_m": [
+    [
+      0.0,
+      0.0273649
+    ],
+    [
+      0.02994877049836422,
+      0.0273649
+    ],
+    [
+      0.056177861801070234,
+      0.0203902
+    ],
+    [
+      0.09883484585431127,
+      0.0203902
+    ],
+    [
+      0.12988113519706856,
+      0.0270149
+    ],
+    [
+      0.15931468201380014,
+      0.0270149
+    ]
+  ],
+  "inner_height_radius_m": [
+    [
+      0.004,
+      0.024364900000000002
+    ],
+    [
+      0.02994877049836422,
+      0.024364900000000002
+    ],
+    [
+      0.056177861801070234,
+      0.0173902
+    ],
+    [
+      0.09883484585431127,
+      0.0173902
+    ],
+    [
+      0.12988113519706856,
+      0.024014900000000002
+    ],
+    [
+      0.15931468201380014,
+      0.024014900000000002
+    ]
+  ],
+  "radial_wall_thickness_m": 0.003,
+  "floor_thickness_m": 0.004,
+  "shasha_commit": "2fadb4b0dbf88d2c626bdfb9371d5978ccd474a3",
+  "grasp_mode": "ml",
+  "radius_scale": 0.9761545402844731,
+  "position_index": 0,
+  "grasp_height_m": 0.09558880920828008,
+  "candidate_scores": [
+    {
+      "features": {
+        "height_m": 0.15931468201380014,
+        "mass_kg": 0.05329693738075361,
+        "com_height_m": 0.0793432277468714,
+        "max_diameter_m": 0.0547298,
+        "grasp_fraction": 0.33,
+        "grasp_height_m": 0.05257384506455405,
+        "local_radius_m": 0.021348560899433298,
+        "local_slope_dr_dz": -0.26591466397009467,
+        "grasp_minus_com_m": -0.02676938268231735,
+        "grasp_minus_com_over_height": -0.16802834706721215,
+        "local_diameter_over_max_diameter": 0.7801439398438619,
+        "radius_below_10mm_m": 0.024007707539134244,
+        "radius_above_10mm_m": 0.0203902,
+        "slope_below_10mm": -0.26591466397009467,
+        "slope_above_10mm": 0.0,
+        "base_radius_m": 0.0273649,
+        "mouth_radius_m": 0.0270149,
+        "height_over_max_diameter": 2.9109311931306188
+      },
+      "score": 0.2791548891305168
+    },
+    {
+      "features": {
+        "height_m": 0.15931468201380014,
+        "mass_kg": 0.05329693738075361,
+        "com_height_m": 0.0793432277468714,
+        "max_diameter_m": 0.0547298,
+        "grasp_fraction": 0.47,
+        "grasp_height_m": 0.07487790054648606,
+        "local_radius_m": 0.0203902,
+        "local_slope_dr_dz": 0.0,
+        "grasp_minus_com_m": -0.004465327200385338,
+        "grasp_minus_com_over_height": -0.028028347067212193,
+        "local_diameter_over_max_diameter": 0.7451224013243242,
+        "radius_below_10mm_m": 0.0203902,
+        "radius_above_10mm_m": 0.0203902,
+        "slope_below_10mm": 0.0,
+        "slope_above_10mm": 0.0,
+        "base_radius_m": 0.0273649,
+        "mouth_radius_m": 0.0270149,
+        "height_over_max_diameter": 2.9109311931306188
+      },
+      "score": 0.12559011736715034
+    },
+    {
+      "features": {
+        "height_m": 0.15931468201380014,
+        "mass_kg": 0.05329693738075361,
+        "com_height_m": 0.0793432277468714,
+        "max_diameter_m": 0.0547298,
+        "grasp_fraction": 0.6,
+        "grasp_height_m": 0.09558880920828008,
+        "local_radius_m": 0.0203902,
+        "local_slope_dr_dz": 0.0,
+        "grasp_minus_com_m": 0.016245581461408684,
+        "grasp_minus_com_over_height": 0.10197165293278783,
+        "local_diameter_over_max_diameter": 0.7451224013243242,
+        "radius_below_10mm_m": 0.0203902,
+        "radius_above_10mm_m": 0.021831370007051914,
+        "slope_below_10mm": 0.0,
+        "slope_above_10mm": 0.21338137794381734,
+        "base_radius_m": 0.0273649,
+        "mouth_radius_m": 0.0270149,
+        "height_over_max_diameter": 2.9109311931306188
+      },
+      "score": 0.9339837063858923
+    },
+    {
+      "features": {
+        "height_m": 0.15931468201380014,
+        "mass_kg": 0.05329693738075361,
+        "com_height_m": 0.0793432277468714,
+        "max_diameter_m": 0.0547298,
+        "grasp_fraction": 0.73,
+        "grasp_height_m": 0.11629971787007409,
+        "local_radius_m": 0.024116878456335887,
+        "local_slope_dr_dz": 0.21338137794381734,
+        "grasp_minus_com_m": 0.03695649012320269,
+        "grasp_minus_com_over_height": 0.23197165293278776,
+        "local_diameter_over_max_diameter": 0.8813070194422741,
+        "radius_below_10mm_m": 0.021983064676897715,
+        "radius_above_10mm_m": 0.026250692235774063,
+        "slope_below_10mm": 0.21338137794381734,
+        "slope_above_10mm": 0.21338137794381734,
+        "base_radius_m": 0.0273649,
+        "mouth_radius_m": 0.0270149,
+        "height_over_max_diameter": 2.9109311931306188
+      },
+      "score": 0.7532347354055293
+    },
+    {
+      "features": {
+        "height_m": 0.15931468201380014,
+        "mass_kg": 0.05329693738075361,
+        "com_height_m": 0.0793432277468714,
+        "max_diameter_m": 0.0547298,
+        "grasp_fraction": 0.8,
+        "grasp_height_m": 0.1274517456110401,
+        "local_radius_m": 0.026496513502570894,
+        "local_slope_dr_dz": 0.21338137794381734,
+        "grasp_minus_com_m": 0.04810851786416871,
+        "grasp_minus_com_over_height": 0.3019716529327878,
+        "local_diameter_over_max_diameter": 0.9682664107148534,
+        "radius_below_10mm_m": 0.024362699723132722,
+        "radius_above_10mm_m": 0.0270149,
+        "slope_below_10mm": 0.21338137794381734,
+        "slope_above_10mm": 0.0,
+        "base_radius_m": 0.0273649,
+        "mouth_radius_m": 0.0270149,
+        "height_over_max_diameter": 2.9109311931306188
+      },
+      "score": 0.5278923201987195
+    }
+  ],
+  "model_score": 0.9339837063858923,
+  "integration_base_commit": "4c148ee2c369c6894251db1ea61eb3987ee2430f",
+  "particle_spacing_m": 0.0035,
+  "particle_spacing_fallback_reason": null,
+  "early_aim_offset_mm": 20.0,
+  "aim_taper_start_s": 10.0,
+  "source_frame": "Drake body frame at outer bottom center, local +Z toward rim",
+  "pose_convention": "X_WB, world XYZ meters and wxyz quaternion",
+  "initial_source_xyz_m": [
+    0.508,
+    -0.047,
+    0.21999019
+  ],
+  "initial_source_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_origin": [
+    0.72,
+    0.14,
+    0.2
+  ],
+  "receiver_quaternion_wxyz": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "receiver_cup": [
+    0.037,
+    0.003,
+    0.09,
+    0.004
+  ],
+  "initial_fill": {
+    "usable_capacity_ml": 220.03023816903422,
+    "requested_fill_fraction": 0.5943996493775457,
+    "target_volume_ml": 130.78589642013182,
+    "initialized_particle_count": 3050,
+    "estimated_initialized_volume_ml": 130.76875,
+    "estimated_realized_fill_fraction": 0.5943217218150685,
+    "volume_error_ml": -0.017146420131820828,
+    "target_surface_height_m": 0.10470441790690826,
+    "highest_particle_center_m": 0.14575,
+    "minimum_wall_clearance_m": 0.0035,
+    "nominal_particle_volume_ml": 0.042875
+  },
+  "recording_start": "before approach",
+  "drake_start_time_s": 0.0,
+  "csv_time_origin_s": 0.0
+}

@@ -26,3 +26,21 @@ __pycache__/
 
 # Windows metadata
 *:Zone.Identifier
+
+# Generated simulation and native build artifacts
+shared_trajectories/
+drake_pour_particles.csv
+*.vtk
+*.vtu
+*.pvtu
+*.cdm
+*.so
+*.so.*
+*.dll
+*.dylib
+*.o
+*.a
+*.bundle
+/build/
+/dist/
+/CMakeFiles/

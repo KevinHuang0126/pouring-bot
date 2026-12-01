@@ -26,7 +26,7 @@ if [[ ! -x "$venv/bin/python" ]]; then
 fi
 venv=$(cd "$venv" && pwd)
 python="$venv/bin/python"
-"$python" -m pip install 'drake==1.58.0' 'numpy==2.5.5' 'scipy==1.18.1'
+"$python" -m pip install -r "$root/requirements.txt"
 
 source_dir="$venv/splishsplash"
 if [[ ! -d "$source_dir/.git" ]]; then

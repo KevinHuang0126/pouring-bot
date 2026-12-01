@@ -1,0 +1,158 @@
+{
+  "family": "double_bulge",
+  "height_m": 0.1458175973416384,
+  "mass_kg": 0.05849285523466879,
+  "normalized_height_radius_m": [
+    [
+      0.0,
+      0.0214524
+    ],
+    [
+      0.203108,
+      0.0283573
+    ],
+    [
+      0.365185,
+      0.0283573
+    ],
+    [
+      0.508472,
+      0.0215162
+    ],
+    [
+      0.620546,
+      0.0215162
+    ],
+    [
+      0.765582,
+      0.0293937
+    ],
+    [
+      1.0,
+      0.0266588
+    ]
+  ],
+  "radius_scale": 1.0095026279216446,
+  "position_index": 1,
+  "frozen_ml": {
+    "grasp_height_m": 0.08749055840498304,
+    "candidate_scores": [
+      {
+        "features": {
+          "height_m": 0.1458175973416384,
+          "mass_kg": 0.05849285523466879,
+          "com_height_m": 0.07472918767088511,
+          "max_diameter_m": 0.0587874,
+          "grasp_fraction": 0.33,
+          "grasp_height_m": 0.04811980712274068,
+          "local_radius_m": 0.0283573,
+          "local_slope_dr_dz": 0.0,
+          "grasp_minus_com_m": -0.026609380548144435,
+          "grasp_minus_com_over_height": -0.18248401450341337,
+          "local_diameter_over_max_diameter": 0.9647407437648203,
+          "radius_below_10mm_m": 0.0283573,
+          "radius_above_10mm_m": 0.026762943776938653,
+          "slope_below_10mm": 0.0,
+          "slope_above_10mm": -0.3274230206744439,
+          "base_radius_m": 0.0214524,
+          "mouth_radius_m": 0.0266588,
+          "height_over_max_diameter": 2.480422630387437
+        },
+        "score": 0.008176001266017585
+      },
+      {
+        "features": {
+          "height_m": 0.1458175973416384,
+          "mass_kg": 0.05849285523466879,
+          "com_height_m": 0.07472918767088511,
+          "max_diameter_m": 0.0587874,
+          "grasp_fraction": 0.47,
+          "grasp_height_m": 0.06853427075057004,
+          "local_radius_m": 0.023353008637210633,
+          "local_slope_dr_dz": -0.3274230206744439,
+          "grasp_minus_com_m": -0.006194916920315069,
+          "grasp_minus_com_over_height": -0.04248401450341345,
+          "local_diameter_over_max_diameter": 0.794490269588743,
+          "radius_below_10mm_m": 0.026627238843955077,
+          "radius_above_10mm_m": 0.0215162,
+          "slope_below_10mm": -0.3274230206744439,
+          "slope_above_10mm": 0.0,
+          "base_radius_m": 0.0214524,
+          "mouth_radius_m": 0.0266588,
+          "height_over_max_diameter": 2.480422630387437
+        },
+        "score": 0.24331134718978428
+      },
+      {
+        "features": {
+          "height_m": 0.1458175973416384,
+          "mass_kg": 0.05849285523466879,
+          "com_height_m": 0.07472918767088511,
+          "max_diameter_m": 0.0587874,
+          "grasp_fraction": 0.6,
+          "grasp_height_m": 0.08749055840498304,
+          "local_radius_m": 0.0215162,
+          "local_slope_dr_dz": 0.0,
+          "grasp_minus_com_m": 0.01276137073409793,
+          "grasp_minus_com_over_height": 0.08751598549658658,
+          "local_diameter_over_max_diameter": 0.7320003946423894,
+          "radius_below_10mm_m": 0.0215162,
+          "radius_above_10mm_m": 0.02412505991401121,
+          "slope_below_10mm": 0.0,
+          "slope_above_10mm": 0.3724797439866865,
+          "base_radius_m": 0.0214524,
+          "mouth_radius_m": 0.0266588,
+          "height_over_max_diameter": 2.480422630387437
+        },
+        "score": 0.9653839204411172
+      },
+      {
+        "features": {
+          "height_m": 0.1458175973416384,
+          "mass_kg": 0.05849285523466879,
+          "com_height_m": 0.07472918767088511,
+          "max_diameter_m": 0.0587874,
+          "grasp_fraction": 0.73,
+          "grasp_height_m": 0.10644684605939603,
+          "local_radius_m": 0.027461095646598085,
+          "local_slope_dr_dz": 0.3724797439866865,
+          "grasp_minus_com_m": 0.031717658388510914,
+          "grasp_minus_com_over_height": 0.21751598549658652,
+          "local_diameter_over_max_diameter": 0.9342510689909092,
+          "radius_below_10mm_m": 0.02373629820673122,
+          "radius_above_10mm_m": 0.029008733716448267,
+          "slope_below_10mm": 0.3724797439866865,
+          "slope_above_10mm": -0.08000931586210534,
+          "base_radius_m": 0.0214524,
+          "mouth_radius_m": 0.0266588,
+          "height_over_max_diameter": 2.480422630387437
+        },
+        "score": 0.8207865824514207
+      },
+      {
+        "features": {
+          "height_m": 0.1458175973416384,
+          "mass_kg": 0.05849285523466879,
+          "com_height_m": 0.07472918767088511,
+          "max_diameter_m": 0.0587874,
+          "grasp_fraction": 0.8,
+          "grasp_height_m": 0.11665407787331072,
+          "local_radius_m": 0.028992153240792087,
+          "local_slope_dr_dz": -0.08000931586210534,
+          "grasp_minus_com_m": 0.04192489020242561,
+          "grasp_minus_com_over_height": 0.2875159854965866,
+          "local_diameter_over_max_diameter": 0.9863390196127771,
+          "radius_below_10mm_m": 0.027538285299590928,
+          "radius_above_10mm_m": 0.028192060082171035,
+          "slope_below_10mm": 0.3724797439866865,
+          "slope_above_10mm": -0.08000931586210534,
+          "base_radius_m": 0.0214524,
+          "mouth_radius_m": 0.0266588,
+          "height_over_max_diameter": 2.480422630387437
+        },
+        "score": 0.5011699668401957
+      }
+    ],
+    "model_score": 0.9653839204411172
+  }
+}

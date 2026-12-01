@@ -480,3 +480,17 @@ def test_frozen_manifest_keeps_geometry_and_predictions_and_resets_outcomes(tmp_
     assert bench.sph_timeout(.004) == 1200
     assert bench.sph_timeout(.005) == bench.sph_timeout(.006) == 295
     assert bench.pooled_efficiency([methods["ml"], methods["manual"]])["percent"] == 80.
+
+
+def test_publication_manifest_reseeds_without_original_outcomes():
+    source = bench.ROOT / "results" / "final_benchmark"
+    state, settings = bench.frozen_benchmark(source)
+    assert len(state["trials"]) == 40 and settings.trials == 40
+    assert settings.early_aim_offset_mm == 20 and settings.aim_taper_start_s == 10
+    assert "published_benchmark" in state and "original_benchmark" not in state
+    assert all("original_methods" not in trial and
+               all(row["status"] == "pending" for row in trial["methods"].values())
+               for trial in state["trials"])
+    report = bench.final_benchmark_report(state["trials"], settings.seed, compare_original=False)
+    assert "original_vs_calibrated" not in report
+    assert len(report["calibration_trials"]) == 3
